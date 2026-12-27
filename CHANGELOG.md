@@ -2,6 +2,12 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 2026-12-27 (website address)
+
+### Added
+
+- The address of the website, https://pp.artiscow.workers.dev, in the README and in `site.py`, so a shared link shows its picture.
+
 ## 2026-12-27 (website and public repository)
 
 ### Added

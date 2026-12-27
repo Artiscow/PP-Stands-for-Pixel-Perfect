@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent
 DOC = ROOT / "PP Stands for Pixel Perfect.html"
 OUT = ROOT / "site"
 SHARE = "assets/share.png"  # shown when someone shares the link, 1200 x 630
-ADDRESS = ""  # the address of the website, such as "https://example.com"; link previews need it
+ADDRESS = "https://pp.artiscow.workers.dev"  # the address of the website, such as "https://example.com"; link previews need it
 
 NOT_FOUND = """<!DOCTYPE html>
 <html lang="en-GB">

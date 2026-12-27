@@ -4,6 +4,8 @@ How does an image model work, and what does it take to design, build and train o
 
 The project is called PP Stands for Pixel Perfect, or PP for short. Pixel Perfect is also the name of an existing pixel art model, which is the quality bar here. PP is a separate project and is not connected to that model or its makers.
 
+**Read it on the website: [pp.artiscow.workers.dev](https://pp.artiscow.workers.dev)**
+
 The learning is written down in one long page, `PP Stands for Pixel Perfect.html`. It aims to explain how image models work, starting from zero, with demos to try along the way, and uses each idea to make a real choice for the model. The project is at the planning stage: training comes later, and numbers that are not measured yet are marked as estimates.
 
 ## The idea
