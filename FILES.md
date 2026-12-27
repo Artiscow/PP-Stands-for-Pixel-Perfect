@@ -7,6 +7,7 @@
 | `STYLE.md` | How the document is written, how its demos work, and how its editor is built. |
 | `CHANGELOG.md` | What changed and why, including decisions. |
 | `concepts.md` | A table of the concepts: where each is first used and where it is explained. |
+| `backlog.md` | Things to test or do later, and what each answer decides. |
 | `README.md` | What the project is, and how to read the document. |
 | `EDITING.md` | How to edit the document. |
 | `FILES.md` | This list. |
