@@ -56,12 +56,254 @@
     });
   })();
 </script>
+<script>
+  // Three versions of the page: dark, light, and one made for reading. The file itself holds the dark one, and that
+  // is the one the editor works on. Before support.js builds the page, every colour, size and width that differs gets
+  // a name: color:#d0d2e0 becomes color:var(--cd0d2e0,#d0d2e0). The dark version gives the names no value, so what
+  // stands in the file counts. The other two have a list of values each. Switching puts another list in force, on the
+  // page as it is: nothing is loaded or built again.
+  (() => {
+    const KEY = 'px-version', root = document.documentElement, names = new Map();
+    let now = new URLSearchParams(location.search).get('version');
+    try { now = now || localStorage.getItem(KEY); } catch (err) {}
+    if (now !== 'light' && now !== 'reading') now = 'dark';
+    const name = (id, was, light, reading) => { names.set('--' + id, [light, reading]); return 'var(--' + id + ',' + was + ')'; };
+
+    // dark, light, reading. A colour that is not in the list keeps its hue and trades light for dark.
+    // A colour written in capitals is drawn on top of a picture, and stays as it is.
+    const LIST = `
+      0b0c14 f6f6fa faf5e9  0e0f18 eeeef5 f3ecdb  12131e ffffff fffcf4  06070d e4e5ee ebe3cf  141520 ffffff fffcf4
+      16182a ebebf6 f1e9d6  1a1c28 dfe0ea e6dcc5  1d1f2c ececf4 f3ecdc  23263a d3d5e1 dccfb3  252840 d3d6e4 dacfb5
+      2a2d3e bfc2d2 c8b996  303353 b4b8cb bfae88  3a3d52 868aa1 8d7d5b  2e3050 b4b8cb bfae88  2a2030 d8cbd6 dccbc0
+      ffffff 05060c 16110a  d0d2e0 1c1e2b 241e15  dcdee8 1c1e2b 241e15  cbd5e1 2b3546 2e2a22  c2c4d4 333649 332c21
+      9093aa 464960 453d2f  8286a3 565a73 51483a  7a7d96 565a73 51483a  64748b 5b6b82 51483a
+      fbbf24 8c5900 6b4300  f59e0b 8c5900 6b4300  d9c89a 5e4a14 54400c  5a4a1a dcc78a cdb06a  6b5313 dcc78a cdb06a
+      34d399 036646 06482f  10b981 036646 06482f  a7e8d0 0b5540 0a4735  0f1f19 e7f5ee ebf1de  101d17 e7f5ee ebf1de  1f4d3c 9ccfb9 a3c29f  2f6f4f 5aa584 5f9670
+      60a5fa 1a59bd 17458c  3b82f6 1a59bd 17458c  b3cdf0 1b4275 1a3c6b  101722 e9f0fb edf0ec  24405e a8c4e9 a9bccb  1d2f47 c5d7ef c9d3d6
+      a78bfa 6438c8 4e2a9e  c4b0f8 5430ab 482791  cfc2ff 4b2a9c 432487  cdc4f8 3f2a80 3a2570  1a1026 f1ebfd f4ebee  3d2b6e c9b8f0 c9b5d6  3d3360 c9b8f0 c9b5d6
+      fb7185 b81d3f 8c1531  5e2733 e5aab7 dfa9a4  3d1f1f ecc0c0 e6bfb0  1a1015 fbedf0 f9e9e0
+      22d3ee 0a6477 0a4c5a  164e5e 92cad8 9dc0bf  f472b6 a81c6d 7f1553  f9a8d4 8f1a5d 73144c  5e2746 e5a8ca dcaab8  171019 f9edf5 f8eae6
+      fb923c a34508 793204  a3e635 4d7508 3a5a05  141620 f3f3f9 f6efe0`;
+    const to = {}, words = LIST.trim().split(/\s+/);
+    for (let i = 0; i < words.length; i += 3) to[words[i]] = [words[i + 1], words[i + 2]];
+    const rgb = (hex) => [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16));
+    const hex = (v) => v.map(x => (+x).toString(16).padStart(2, '0')).join('');
+    const turned = (c) => { const v = rgb(c), turn = 255 - Math.max(...v) - Math.min(...v); return hex(v.map(x => x + turn)); };
+    const pair = (c) => to[c] || [turned(c), turned(c)];
+    const inks = (text) => text
+      .replace(/(^|[^&\w%])#([0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3})(?![\w-])/g, (all, before, c) => {
+        const six = c.length === 3 ? c.replace(/./g, '$&$&') : c.slice(0, 6), clear = c.slice(6), both = pair(six).map(x => '#' + x + clear);
+        if (six === '000000') return all;
+        if (six === 'cdc4f8') both[1] = 'currentColor'; // words that are in the glossary: calmer while reading
+        return before + name('c' + six + clear, '#' + c, ...both);
+      })
+      .replace(/rgba\((\d+), ?(\d+), ?(\d+), ?([\d.]+)\)/g, (all, r, g, b, a) => {
+        const c = hex([r, g, b]), id = 'c' + c + hex([Math.round(a * 255)]), soft = 'rgba(0,0,0,' + (a * 0.35).toFixed(2) + ')';
+        if (c === '000000') return name(id, all, soft, soft); // a shadow stays a shadow, only softer
+        if (c === '04050a') return all;                       // so does the dimmed page behind a panel
+        const both = pair({ '090a10': '12131e', '0b0c14': '12131e', '06070d': '12131e' }[c] || c).map(x => 'rgba(' + rgb(x) + ',' + a + ')');
+        if (id === 'ca78bfa17') both[1] = 'transparent';      // the shade behind a word in the glossary
+        return name(id, all, ...both);
+      });
+
+    // The reading version follows the W3C's advice for text (WCAG 2.2) and the Dyslexia Style Guide: a cream page,
+    // one plain typeface, body text of 16px and up, 1.6 between lines, about 80 letters on a line, no narrow
+    // columns, and no capitals or slanted letters for whole phrases.
+    const FACE = "'Atkinson Hyperlegible Next',sans-serif";
+    const read = (id, was, value) => name(id.replace('.', '_'), was, undefined, value);
+    const room = (n, more) => 'min(100%,' + Math.round(n * more) + 'px)';
+    const letters = (text) => text
+      .replace(/font-size:10px;vertical-align:super/g, () => 'font-size:' + read('note', '10px', '13px') + ';vertical-align:super')
+      .replace(/(VT323[^;"]*;\s*)?font-size:(\s*)(\d+)px/g, (all, title, gap, n) => (title || '') + 'font-size:' + gap +
+        (title ? read('t' + n, n + 'px', Math.max(19, Math.round(n * 0.74)) + 'px') : read('s' + n, n + 'px', (n < 12 ? 15 : +n + 4) + 'px')))
+      .replace(/fontSize: '(\d+)px'/g, (all, n) => "fontSize: '" + read('s' + n, n + 'px', (n < 12 ? 15 : +n + 4) + 'px') + "'")
+      .replace(/font:(\d+)px\//g, (all, n) => 'font:' + read('f' + n, n + 'px', +n + 3 + 'px') + '/')
+      .replace(/font-size:(clamp\((\d+)px,(\d+)vw,(\d+)px\))/g, (all, was, a, b, c) => 'font-size:' + read('big' + a, was, 'clamp(' + Math.round(a * 0.62) + 'px,' + (b * 0.62).toFixed(2) + 'vw,' + Math.round(c * 0.62) + 'px)'))
+      .replace(/(\\?['"]?)(?:VT323|Space Mono|IBM Plex Mono)\1,\s*monospace/g, (all) => read('face', all, FACE))
+      .replace(/letter-spacing:\s*([\d.-]+em)/g, (all, was) => 'letter-spacing:' + read('gap', was, 'normal'))
+      .replace(/letterSpacing: '([^']*)'/g, (all, was) => "letterSpacing: '" + read('gap', was, 'normal') + "'")
+      .replace(/text-transform:\s*uppercase/g, () => 'text-transform:' + read('caps', 'uppercase', 'none'))
+      .replace(/font-style:\s*italic/g, () => 'font-style:' + read('slant', 'italic', 'normal'))
+      .replace(/line-height:\s*([\d.]+)/g, (all, n) => 'line-height:' + read('l' + n, n, n < 1.25 ? 1.2 : Math.max(1.6, n)))
+      .replace(/max-width:1200px/g, () => 'max-width:' + read('page', '1200px', '1100px'))
+      .replace(/max-width:340px/g, () => 'max-width:' + read('part', '340px', 'none'))
+      .replace(/margin:0 0 (1\d|2[0-4])px/g, (all, n) => 'margin:0 0 ' + read('m' + n, n + 'px', Math.round(n * 1.4) + 'px'))
+      .replace(/minmax\((min\(100%, ?)?(\d{3})px/g, (all, min, n) => 'minmax(' + (min || '') + read('w' + n, n + 'px', room(n, +n === 200 ? 1.2 : 1.5)))
+      .replace(/flex:(\d) 1 (\d{3})px/g, (all, grow, n) => 'flex:' + grow + ' 1 ' + read('r' + n, n + 'px', room(n, +n === 240 ? 1.5 : 1.2)))
+      .replace(/width:80px;text-align:right/g, () => 'width:' + read('side', '80px', '150px') + ';text-align:right')
+      .replace(/(color:#60a5fa;)text-decoration:none/g, (all, before) => before + 'text-decoration:' + read('link', 'none', 'underline'));
+    const change = (text) => inks(letters(text));
+
+    // pictures, tables and demos get the whole width, and the text between them a column in the middle of about 80 letters
+    const style = (el) => el.getAttribute('style') || '', has = (el, what) => what.test(style(el));
+    const steps = (el) => has(el, /grid-template-columns:\s*\d\dpx 1fr/); // a number beside a text
+    const solid = (el) => el.matches('canvas,img,table,.px-stages') || (has(el, /display:\s*grid/) && el.children.length > 1 && !steps(el));
+    const wide = (el) => !steps(el) && (solid(el) || [...el.querySelectorAll('*')].some(x => solid(x) && !x.closest('[data-px-step]')) ||
+      (has(el, /display:\s*flex/) && !has(el, /space-between/) && [...el.children].some(x => x.localName === 'div' && has(x, /background:|border:/))));
+    const narrow = (el) => wide(el) && has(el, /max-width:\d{3}px/);
+    // a row that is narrower than the text stands under it like the text does
+    const short = (el) => has(el, /display:\s*flex/) && [...el.children].every(x => !has(x, /flex:/)) && [...el.children].reduce((sum, x) =>
+      sum + Math.max(0, ...[x, ...x.querySelectorAll('[style*="width:"]')].map(y => +(style(y).match(/(?:^|[;\s])width:(\d+)px/) || [0, 0])[1])), 0) < 640;
+    const place = (part, section) => {
+      const kids = [...part.children].filter(el => !el.matches('style,script')), side = kids.some(narrow);
+      let run = []; // parts that follow each other without a picture between them: they stand in the middle if there is running text among them
+      const end = () => { if (section || side || run.some(x => [x, ...x.querySelectorAll('.px-line')].some(y => y.matches('h1,h2,h3') || (y.matches('.px-line') && y.textContent.trim().length > 90)))) run.forEach(x => x.classList.add('px-mid')); run = []; };
+      kids.forEach(el => {
+        const cards = (has(el, /display:\s*grid/) || [...el.children].every(x => has(x, /flex:/))) && el.children.length === 3 && !el.querySelector('canvas,img') && el.textContent.length > 400;
+        if (cards) el.classList.add('px-one'); // three cards would leave a hole or be narrow: one above the other, like text
+        if (el.matches('.px-hold')) return [...el.children].forEach(x => x.classList.add('px-mid'));
+        if (cards || !wide(el) || short(el)) return run.push(el);
+        end();
+        if (narrow(el)) el.classList.add('px-edge');
+        else if (has(el, /display:\s*grid/) && el.children.length > 1) {
+          if (el.children.length !== 2 || !el.querySelector('canvas') || el.textContent.length < 2500) return;
+          el.classList.add('px-one'); // two boards with a demo each: one above the other
+          [...el.children].forEach(place);
+        } else if (has(el, /display:\s*flex/) && !has(el, /flex-direction:\s*column/)) el.classList.add('px-even');
+        else if (!el.matches('table') && !has(el, /overflow/)) place(el);
+      });
+      end();
+    };
+    const lines = (page) => {
+      page.querySelectorAll('[style*="overflow"]').forEach(el => { if (/display:\s*flex.*overflow[^;]*auto/.test(el.getAttribute('style'))) el.classList.add('px-wrap'); });
+      page.querySelectorAll('p,div,li').forEach(el => {
+        const css = el.getAttribute('style') || '';
+        if (el.textContent.trim().length < 60 || el.querySelector('div,p,table,canvas,ul,ol') || /display:\s*(grid|flex)/.test(css) || el.closest('[style*="text-align:center"]')) return;
+        el.classList.add('px-line');
+      });
+      page.querySelectorAll('[style*="display:grid"]').forEach(el => { if (steps(el)) el.dataset.pxStep = ''; });
+      page.querySelectorAll('[style*="max-width:1200px"]').forEach(el => place(el, true));
+      page.querySelectorAll('.px-line').forEach(el => { const up = el.parentElement; if (el.textContent.trim().length < 90 || el.closest('.px-even')) return; if (!has(up, /display:\s*(flex|grid)/) || has(up, /flex-direction:\s*column/) || (has(up, /display:\s*grid/) && up.children.length === 1)) el.classList.add('px-mid'); });
+      // texts that belong together, in a list or a row of cards, get the same size
+      const done = new Set();
+      [...page.querySelectorAll('div')].reverse().forEach(group => {
+        if (group.children.length < 3) return;
+        const alike = {};
+        group.querySelectorAll('div,p').forEach(el => {
+          const size = (style(el).match(/font-size:\d+px/) || [''])[0];
+          if (done.has(el) || el.querySelector('div,p,canvas,table') || has(el, /VT323|display:|uppercase/) || has(el.parentElement, /space-between/) || el.querySelector('a[href^="http"]') || el.textContent.trim().length < 25) return;
+          let deep = 0;
+          for (let up = el; up !== group; up = up.parentElement) deep++;
+          (alike[deep + size] = alike[deep + size] || []).push(el);
+        });
+        Object.values(alike).forEach(list => {
+          const long = list.filter(el => el.matches('.px-line')).length;
+          if (list.length < 3 || !long || (long * 2 < list.length && list.some(el => el.textContent.length > 260))) return;
+          list.forEach(el => { el.classList.toggle('px-line', long * 2 >= list.length); done.add(el); });
+        });
+      });
+      page.querySelectorAll('.px-line span').forEach(el => { if (el.textContent.length > 60) el.classList.add('px-same'); });
+      page.querySelectorAll('em,i').forEach(el => { if (el.textContent.length >= 30) el.classList.add('px-long'); });
+    };
+    const RULES = `
+      .px-reading .px-line{max-width:740px!important;font-size:clamp(17px,4.7vw,20px)!important}
+      .px-reading :has(+[data-decision].px-mid),
+      .px-reading .px-mid{max-width:740px!important;margin-left:max(0px,calc(50% - 370px))!important}
+      .px-reading .px-edge{margin-left:max(0px,calc(50% - 370px))!important}
+      .px-reading .px-even:not(.px-stages){justify-content:center}
+      .px-reading .px-same{font-size:inherit!important}
+      .px-reading .px-one{grid-template-columns:minmax(0,1fr)!important;flex-direction:column}
+      @media (max-width:699px){.px-reading #page-wrap :is(.px-tight,.px-shapes) *{font-size:12px!important}.px-reading #page-wrap .px-shapes{gap:8px 6px!important}}
+      @media (max-width:859px){.px-reading #page-wrap .px-hold button{font-size:13px!important}.px-reading #page-wrap .px-calm{font-size:14px!important;line-height:1.5!important}}
+      @media (min-width:700px){.px-reading .px-wrap{flex-wrap:wrap;row-gap:14px!important}}
+      .px-reading [style*="VT323"]{font-weight:700}
+      .px-reading #page-wrap :is(em,i){font-style:normal;font-weight:700}
+      .px-reading #page-wrap .px-long{font-weight:inherit}
+      .px-reading a{text-underline-offset:.2em}
+      .px-reading [data-at-chip]{display:inline-block}`;
+
+    const SHORT = new Set(('A ADD ALL AN AND ANY ARE ART AS ASK AT BAD BE BIG BIT BOX BUT CAN CUT DAY DO END FAR FEW FIT FIX FOR GET GO HAS HOW IF IN IS IT ITS KEY LET LOW ' +
+      'MAP MAY MS NEW NO NOT NOW OF OFF OLD ON ONE OR OUR OUT OWN PER PUT PX RAW RE RUN SEE SET SIX SO TAP TEN THE TO TOP TRY TWO UP US USE VS WAS WAY WE WHO WHY YES YET').split(' '));
+    const NAMES = { CLIP: 'CLIP', VRAM: 'VRAM', LPIPS: 'LPIPS', ONNX: 'ONNX', ICLR: 'ICLR', ICCV: 'ICCV', ICML: 'ICML', ECCV: 'ECCV', FLUX: 'Flux', GEMMA: 'Gemma', QWEN: 'Qwen', COMFYUI: 'ComfyUI' };
+    const small = (all, w, at, text) => {
+      if (NAMES[w]) return NAMES[w];
+      if (w === 'A' && !/^A [A-Z]/.test(text.slice(at))) return w; // a letter used as a name, as in "Actor A"
+      return SHORT.has(w) || (w.length > 3 && /[AEIOU]/.test(w)) ? w.toLowerCase() : w;
+    };
+    const typed = new Map(); // the titles as they were typed, to give them back
+    const lower = (part) => {
+      const begun = new Set(), walk = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
+      for (let t; (t = walk.nextNode());) {
+        const el = t.parentElement;
+        if (!/[a-z]/i.test(t.data) || el.closest('style,button,code')) continue;
+        const own = /display:\s*flex/.test(el.parentElement.getAttribute('style') || '');
+        const host = own ? el : el.closest('[style*="VT323"],h1,h2,h3,p,li,td,th,div,button'), first = !begun.has(host);
+        begun.add(host);
+        if (/^\s*\[/.test(t.data) || (/[a-z]{2}/.test(t.data.replace(/\b(vs|px|ms)\b/g, '')) && !el.closest('[style*="VT323"]'))) continue;
+        let calm = t.data.replace(/PIXEL PERFECT/g, 'Pixel Perfect').replace(/Z-IMAGE/g, 'Z-Image').replace(/(\d)PX\b/g, '$1px').replace(/\b([A-Z][A-Z'’]*)(?![a-z])/g, small);
+        if (first && calm !== t.data) calm = calm.replace(/^((?:\d+ ·)?[^\w]*)([a-z])/, (all, before, c) => before + c.toUpperCase());
+        if (calm !== t.data) { typed.set(t, [t.data, calm]); t.data = calm; }
+      }
+    };
+    const later = new MutationObserver(list => list.forEach(m => lower(m.target))); // titles that a demo writes while it runs
+    const titles = () => {
+      later.disconnect();
+      typed.forEach(([was, calm], t) => { if (t.data === calm) t.data = was; });
+      typed.clear();
+      if (now !== 'reading') return;
+      document.querySelectorAll('#page-wrap,body>nav').forEach(lower);
+      later.observe(document.getElementById('page-wrap'), { subtree: true, childList: true });
+    };
+
+    // a canvas does not know names, so it gets the value itself
+    const value = (v) => typeof v === 'string' && v.includes('var(') ? v.replace(/var\((--\w+),((?:[^()]|\([^()]*\))*)\)/g, (all, id, was) => (now !== 'dark' && names.has(id) && names.get(id)[now === 'light' ? 0 : 1]) || was) : v;
+    for (const key of ['fillStyle', 'strokeStyle', 'font']) {
+      const own = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, key);
+      Object.defineProperty(CanvasRenderingContext2D.prototype, key, { ...own, set(v) {
+        own.set.call(this, key === 'font' && now === 'reading' ? value(v).replace(/(\d+)px/, (all, n) => +n + 2 + 'px') : value(v));
+      } });
+    }
+
+    const sheet = document.createElement('style');
+    const list = (at) => [...names].filter(([, v]) => v[at] !== undefined).map(([id, v]) => id + ':' + v[at]).join(';');
+    const write = () => { sheet.textContent = 'html{background:' + paper + '}html.px-light{color-scheme:light;' + list(0) + '}html.px-reading{color-scheme:light;' + list(1) + '}' + RULES; };
+    const wear = () => { window.pxVersion = now; root.classList.toggle('px-light', now === 'light'); root.classList.toggle('px-reading', now === 'reading'); };
+    const paper = inks('#0b0c14');
+    write();
+    document.head.append(sheet);
+    wear();
+
+    // the page asks for a version here; the demos hear about it and draw their canvases again
+    window.pxShow = (version, remember) => {
+      now = version;
+      if (remember) {
+        const url = new URL(location.href);
+        url.searchParams.delete('version');
+        try { localStorage.setItem(KEY, version); } catch (err) { url.searchParams.set('version', version); }
+        if (url.href !== location.href) try { history.replaceState(history.state, '', url); } catch (err) {}
+      }
+      wear();
+      titles();
+      dispatchEvent(new Event('px-version'));
+    };
+
+    document.addEventListener('readystatechange', () => {
+      if (document.readyState !== 'interactive') return;
+      const page = document.querySelector('x-dc'), script = document.querySelector('script[data-dc-script]');
+      if (!page || !script) return;
+      lines(page);
+      page.querySelectorAll('[style]').forEach(el => el.setAttribute('style', change(el.getAttribute('style'))));
+      page.querySelectorAll('style').forEach(el => { el.textContent = change(el.textContent); });
+      // the editor writes into the file, so its part of the script keeps the plain values
+      const from = script.textContent.indexOf('class Component extends DCLogic');
+      script.textContent = script.textContent.slice(0, from) + change(script.textContent.slice(from));
+      write();
+      // support.js loads the page a second time to compare it with the file, which would bring the plain values back
+      const load = window.fetch;
+      window.fetch = (what, ...rest) => {
+        if (what !== location.href) return load(what, ...rest);
+        window.fetch = load;
+        return Promise.resolve(new Response(''));
+      };
+    });
+  })();
+</script>
 </head>
 <body>
 <x-dc>
 <helmet>
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=VT323&family=Space+Mono:wght@400;700&family=IBM+Plex+Mono:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=VT323&family=Space+Mono:wght@400;700&family=IBM+Plex+Mono:ital,wght@0,400;0,500;1,400&family=Atkinson+Hyperlegible+Next:wght@400;700&display=swap" rel="stylesheet">
   <style>
     body { margin: 0; background: #0b0c14; }
     @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
@@ -71,14 +313,30 @@
     /* who made a picture: a line along its bottom edge, taken from data-by on the box around it */
     [data-by]{position:relative}
     [data-by]>canvas,[data-by]>img{display:block}
-    [data-by]::after{content:attr(data-by);position:absolute;inset:auto 0 0;padding:2px 4px;background:rgba(11,12,20,.76);color:#d0d2e0;font:9px/1.5 'Space Mono',monospace;letter-spacing:-.03em;text-align:left;pointer-events:none}
+    [data-by]::after{content:attr(data-by);position:absolute;inset:auto 0 0;padding:2px 4px;background:#0B0C14C2;color:#D0D2E0;font:9px/1.5 'Space Mono',monospace;letter-spacing:-.03em;text-align:left;pointer-events:none}
     [data-by]:has(>canvas)::after{inset:auto 1px 1px}
     [id^="demo-"]{scroll-margin-top:24px}
+    /* the switch between the three versions: in the contents menu, and on a phone at the top of the page */
+    .px-versions{display:flex}
+    .px-versions button{flex:1;font:11px/1 'Space Mono',monospace;letter-spacing:.04em;padding:9px 6px;margin-left:-1px;background:transparent;color:#9093aa;border:1px solid #3a3d52;cursor:pointer}
+    .px-versions button:hover{color:#d0d2e0}
+    .px-versions button[aria-pressed=true]{background:#a78bfa;color:#0b0c14;border-color:#a78bfa;font-weight:700}
+    #page-wrap .px-versions{display:none}
     /* a box that scrolls sideways fades out at the edge while there is more to see */
+    @media (min-width:700px){.px-stages{flex-wrap:wrap;row-gap:14px!important}.px-stages>:nth-child(odd){flex:0 0 calc(25% - 26px)!important}.px-stages>:nth-child(even){flex:0 0 26px!important;justify-content:center}}
+    /* the controls of a demo stay at the top of the screen while the things they change scroll by */
+    .px-hold{position:sticky;top:0;z-index:20;margin:0 -24px 14px;padding:10px 24px;background:#12131e;border-bottom:1px solid #252840}
+    body.px-editing .px-hold{position:static}
+    .px-calm{min-height:3.2em}
+    @media (max-height:300px){.px-hold{position:static}}
     .px-more{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent)}
     /* on a phone the menu button sits in the top corner, so the first line and the place a link leads to start below it */
     @media (max-width:859px){
+      .px-hold{padding-left:38px;padding-right:14px} /* room for the menu button */
+      .px-hold button{padding-left:8px!important;padding-right:8px!important;letter-spacing:0!important}
+      .px-calm{min-height:4.8em}
       .px-first{padding-top:44px}
+      #page-wrap .px-versions{display:flex;position:absolute;top:16px;right:16px;height:42px;width:210px}
       [id^="demo-"]{scroll-margin-top:68px}
       #page-wrap{padding-bottom:64px}
       #page-wrap [style*="VT323"]:not([style*="line-height"]){line-height:1.1}
@@ -117,12 +375,12 @@
     <div style="position:relative;max-width:1200px">
       <div class="px-first" style="font-family:'Space Mono',monospace;font-size:12px;color:#9093aa;letter-spacing:0.16em;text-transform:uppercase;margin-bottom:24px">PP Stands for Pixel Perfect · Chapter 01 · Initial Exploration</div>
       <h1 style="font-family:'VT323',monospace;font-size:clamp(72px,10vw,128px);line-height:0.9;margin:0 0 32px;color:#d0d2e0;letter-spacing:0.02em">PIXEL ART<br><span style="color:#a78bfa">IMAGE</span><br>MODEL_</h1>
-      <p style="max-width:640px;font-size:16px;color:#9093aa;margin:0 0 28px;line-height:1.8">How does an image model work, and what does it take to design, build and train one?</p>
-      <div style="max-width:640px;font-size:13px;color:#9093aa;line-height:1.7;margin:0 0 14px">This is a living exploration of that question, worked out by building one: a small image model for detailed pixel art. The design starts from zero, to get a full understanding of every part. The project is <strong style="color:#d0d2e0">first and foremost a way for me to learn</strong>, so everything here is work in progress, and the thinking evolves as it goes.</div>
-      <div style="max-width:640px;font-size:13px;color:#9093aa;line-height:1.7;margin:0 0 14px">The project is called PP Stands for Pixel Perfect, or PP for short. Pixel Perfect is also the name of an existing pixel art model, which is the quality bar here. PP is a separate project and is not connected to that model or its makers.</div>
-      <div style="max-width:640px;font-size:13px;color:#9093aa;line-height:1.7;margin:0 0 14px">The hypothesis: <strong style="color:#d0d2e0">a model that only makes pixel art has far less to learn than one that makes every kind of image. A pixel art image uses a fraction of the colours and pixels of any other image, be it cartoon, anime or a photograph. The model should therefore be a fraction of the size, and still make images that look good and are full of detail.</strong></div>
-      <div style="max-width:640px;font-size:13px;color:#9093aa;line-height:1.7;margin:0 0 14px">If that holds, the rest follows. The prompt is read by a text encoder, which can be a small language model (LLM), and the two together would be light enough for an ordinary computer, even on plain RAM without a graphics card. That leaves room for the use we have in mind: a story or roleplay with an LLM, where the model draws the characters, objects and scenes.</div>
-      <div style="max-width:640px;font-size:13px;color:#9093aa;line-height:1.7;margin:0 0 40px">Two things are settled: the scope (a general pixel art model) and the approach (build our own, small). Everything else is an open decision with a stated lean. The amber <strong style="color:#fbbf24">TRY IT</strong> blocks are hands-on demos, placed where each core concept first matters.</div>
+      <p style="font-size:16px;color:#9093aa;margin:0 0 28px;line-height:1.8">How does an image model work, and what does it take to design, build and train one?</p>
+      <div style="font-size:13px;color:#9093aa;line-height:1.7;margin:0 0 14px">This is a living exploration of that question, worked out by building one: a small image model for detailed pixel art. The design starts from zero, to get a full understanding of every part. The project is <strong style="color:#d0d2e0">first and foremost a way for me to learn</strong>, so everything here is work in progress, and the thinking evolves as it goes.</div>
+      <div style="font-size:13px;color:#9093aa;line-height:1.7;margin:0 0 14px">The project is called PP Stands for Pixel Perfect, or PP for short. Pixel Perfect is also the name of an existing pixel art model, which is the quality bar here. PP is a separate project and is not connected to that model or its makers.</div>
+      <div style="font-size:13px;color:#9093aa;line-height:1.7;margin:0 0 14px">The hypothesis: <strong style="color:#d0d2e0">a model that only makes pixel art has far less to learn than one that makes every kind of image. A pixel art image uses a fraction of the colours and pixels of any other image, be it cartoon, anime or a photograph. The model should therefore be a fraction of the size, and still make images that look good and are full of detail.</strong></div>
+      <div style="font-size:13px;color:#9093aa;line-height:1.7;margin:0 0 14px">If that holds, the rest follows. The prompt is read by a text encoder, which can be a small language model (LLM), and the two together would be light enough for an ordinary computer, even on plain RAM without a graphics card. That leaves room for the use we have in mind: a story or roleplay with an LLM, where the model draws the characters, objects and scenes.</div>
+      <div style="font-size:13px;color:#9093aa;line-height:1.7;margin:0 0 40px">Two things are settled: the scope (a general pixel art model) and the approach (build our own, small). Everything else is an open decision with a stated lean. The amber <strong style="color:#fbbf24">TRY IT</strong> blocks are hands-on demos, placed where each core concept first matters.</div>
       <div data-hero-boxes style="display:flex;flex-wrap:wrap;gap:16px;align-items:stretch">
         <div style="flex:1 1 240px;background:#12131e;border:1px solid #252840;padding:16px 20px;border-left:3px solid #34d399">
           <div style="font-family:'Space Mono',monospace;font-size:10px;color:#8286a3;text-transform:uppercase;letter-spacing:0.12em;margin-bottom:4px">Why it SHOULD work</div>
@@ -178,18 +436,27 @@
     <div style="max-width:1200px;margin:0 auto">
       <div style="font-family:'Space Mono',monospace;font-size:12px;color:#9093aa;letter-spacing:0.16em;text-transform:uppercase;margin-bottom:8px">Where pictures and words become numbers</div>
       <h2 style="font-family:'VT323',monospace;font-size:48px;color:#d0d2e0;margin:0 0 12px">LATENT SPACE</h2>
-      <p style="color:#9093aa;margin:0 0 16px;font-size:14px;max-width:820px;line-height:1.8">A model can only calculate with numbers, so both the picture and the prompt have to become numbers before it can work with them. The numbers that lie at hand are poor material: a picture has millions of them, and the letters of a word say nothing about what it means. Better numbers are learned. A network is trained on many examples until it can turn a picture or a text into a short list of numbers that holds what matters. Such numbers are called <strong style="color:#d0d2e0">latent</strong>, which means hidden, because no person chose what they stand for: it came out of the training. A <strong style="color:#d0d2e0">latent space</strong> is all the values such numbers can take. An image model works with two: one in which the picture is made, and one that holds the meaning of the prompt.</p>
-      <p style="color:#9093aa;margin:0 0 16px;font-size:14px;max-width:820px;line-height:1.8"><strong style="color:#d0d2e0">The picture.</strong> A picture of 1024 by 1024 pixels is about 3.1 million numbers: a red, a green and a blue value for every pixel. A model that builds a picture gradually has to change all of them many times over, which is slow. Many image models therefore work on a much smaller version of the picture, and that small version is what is usually meant by "the latent".<a href="#ref-ldm" style="color:#a78bfa;text-decoration:none;font-size:10px;vertical-align:super;font-family:'Space Mono',monospace"> [ref]</a></p>
-      <p style="color:#9093aa;margin:0 0 16px;font-size:14px;max-width:820px;line-height:1.8">The small version is made by two networks that work like a note-taker and a painter. The picture is divided into small squares, called cells. The note-taker writes a short note for each cell. The painter sees only the notes and paints the picture again from them. The two practise together on a great many pictures until the painted copy looks like the original. Every note has the same short length, so the note-taker learns to spend it on what changes the look of a cell most, and fine detail is the first thing to be left out.</p>
-      <p style="color:#9093aa;margin:0 0 28px;font-size:14px;max-width:820px;line-height:1.8">In a real model the note-taker is the <strong style="color:#d0d2e0">encoder</strong>, the painter is the <strong style="color:#d0d2e0">decoder</strong>, and the pair is called a <strong style="color:#d0d2e0">VAE</strong>. The notes are numbers. In Stable Diffusion a cell is 8 by 8 pixels, or 192 colour values, and its note is 4 numbers, so the picture becomes 48 times smaller.<a href="#ref-sdxllatent" style="color:#a78bfa;text-decoration:none;font-size:10px;vertical-align:super;font-family:'Space Mono',monospace"> [ref]</a> The notes keep the layout of the picture: the top-left note describes the top-left cell.<a href="#ref-dieleman" style="color:#a78bfa;text-decoration:none;font-size:10px;vertical-align:super;font-family:'Space Mono',monospace"> [ref]</a> A page of notes is therefore a compressed picture. Each note describes how its cell looks, and nothing on the page says what the picture shows.<a href="#ref-runware" style="color:#a78bfa;text-decoration:none;font-size:10px;vertical-align:super;font-family:'Space Mono',monospace"> [ref]</a> The look is all the painter needs to paint the cell again.</p>
+      <p style="color:#9093aa;margin:0 0 16px;font-size:14px;line-height:1.8">A model can only calculate with numbers, so both the picture and the prompt have to become numbers before it can work with them. The numbers that lie at hand are poor material: a picture has millions of them, and the letters of a word say nothing about what it means. Better numbers are learned. A network is trained on many examples until it can turn a picture or a text into a short list of numbers that holds what matters. Such numbers are called <strong style="color:#d0d2e0">latent</strong>, which means hidden, because no person chose what they stand for: it came out of the training. A <strong style="color:#d0d2e0">latent space</strong> is all the values such numbers can take. An image model works with two: one in which the picture is made, and one that holds the meaning of the prompt.</p>
+      <p style="color:#9093aa;margin:0 0 16px;font-size:14px;line-height:1.8"><strong style="color:#d0d2e0">The picture.</strong> A picture of 1024 by 1024 pixels is about 3.1 million numbers: a red, a green and a blue value for every pixel. A model that builds a picture gradually has to change all of them many times over, which is slow. Many image models therefore work on a much smaller version of the picture, and that small version is what is usually meant by "the latent".<a href="#ref-ldm" style="color:#a78bfa;text-decoration:none;font-size:10px;vertical-align:super;font-family:'Space Mono',monospace"> [ref]</a></p>
+      <p style="color:#9093aa;margin:0 0 16px;font-size:14px;line-height:1.8">The small version is made by two networks that work like a note-taker and a painter. The picture is divided into small squares, called cells. The note-taker writes a short note for each cell. The painter sees only the notes and paints the picture again from them. The two practise together on a great many pictures until the painted copy looks like the original. Every note has the same short length, so the note-taker learns to spend it on what changes the look of a cell most, and fine detail is the first thing to be left out.</p>
+      <p style="color:#9093aa;margin:0 0 28px;font-size:14px;line-height:1.8">In a real model the note-taker is the <strong style="color:#d0d2e0">encoder</strong>, the painter is the <strong style="color:#d0d2e0">decoder</strong>, and the pair is called a <strong style="color:#d0d2e0">VAE</strong>. The notes are numbers. In Stable Diffusion a cell is 8 by 8 pixels, or 192 colour values, and its note is 4 numbers, so the picture becomes 48 times smaller.<a href="#ref-sdxllatent" style="color:#a78bfa;text-decoration:none;font-size:10px;vertical-align:super;font-family:'Space Mono',monospace"> [ref]</a> The notes keep the layout of the picture: the top-left note describes the top-left cell.<a href="#ref-dieleman" style="color:#a78bfa;text-decoration:none;font-size:10px;vertical-align:super;font-family:'Space Mono',monospace"> [ref]</a> A page of notes is therefore a compressed picture. Each note describes how its cell looks, and nothing on the page says what the picture shows.<a href="#ref-runware" style="color:#a78bfa;text-decoration:none;font-size:10px;vertical-align:super;font-family:'Space Mono',monospace"> [ref]</a> The look is all the painter needs to paint the cell again.</p>
       <div id="demo-notes" data-demo="notes" style="background:#12131e;border:1px solid #fbbf2440;border-left:3px solid #fbbf24;padding:24px;margin-bottom:28px">
         <div style="font-family:'Space Mono',monospace;font-size:10px;color:#fbbf24;text-transform:uppercase;letter-spacing:0.14em;margin-bottom:4px">Try it · one note per cell</div>
         <div style="font-family:'VT323',monospace;font-size:26px;color:#d0d2e0;margin-bottom:10px">A REFERENCE PICTURE, WRITTEN AS NOTES</div>
-        <div style="font-size:12px;color:#9093aa;line-height:1.7;max-width:820px;margin-bottom:16px">One of our references, cut into cells of 8 by 8 pixels with one note each. Pointing at a cell shows its note, and the slider sets the length of the notes. Each grey picture shows one number of every note, and the strip below it shows what that number does to a painted cell from low to high.</div>
+        <div style="font-size:12px;color:#9093aa;line-height:1.7;margin-bottom:16px">One of our references, cut into cells of 8 by 8 pixels with one note each. Pointing at a cell shows its note, and the slider sets the length of the notes. Each grey picture shows one number of every note, and the strip below it shows what that number does to a painted cell from low to high.</div>
+        <div class="px-hold">
+          <div style="display:flex;gap:4px 24px;flex-wrap:wrap;align-items:center">
+            <div style="flex:1 1 220px;max-width:420px">
+            <div style="display:flex;justify-content:space-between;font-family:'Space Mono',monospace;font-size:9px;color:#8286a3;margin-bottom:4px"><span>1 NUMBER PER NOTE</span><span>ALL 192</span></div>
+            <input data-nt-len type="range" min="0" max="5" step="1" style="width:100%;accent-color:#fbbf24">
+            </div>
+            <div data-nt-lab style="min-height:19px;font-family:'Space Mono',monospace;font-size:11px;color:#9093aa;flex:1 1 220px"></div>
+          </div>
+        </div>
         <div style="display:flex;gap:20px;flex-wrap:wrap;align-items:flex-start">
           <div>
             <div data-by="mommymia · Pixel Perfect · Civitai" style="width:256px"><canvas data-nt-pic width="256" height="368" style="width:256px;height:368px;image-rendering:pixelated;border:1px solid #303353;background:#0b0c14;cursor:crosshair"></canvas></div>
-            <div style="font-family:'Space Mono',monospace;font-size:9px;color:#8286a3;margin-top:6px">THE PICTURE · POINT AT A CELL</div>
+            <div style="font-family:'Space Mono',monospace;font-size:9px;color:#8286a3;margin-top:6px">THE PICTURE · <span data-nt-free>A CLICK OR TAP KEEPS THE CELL</span><span data-nt-kept style="display:none">CLICK AGAIN TO LET GO</span></div>
           </div>
           <div class="px-later">
             <div style="display:grid;grid-template-columns:112px 112px;gap:8px 12px"><div data-nt-box0><canvas data-nt-page0 width="32" height="46" style="width:112px;height:161px;image-rendering:pixelated;border:1px solid #303353;background:#0b0c14"></canvas><canvas data-nt-does0 width="40" height="8" style="display:block;width:112px;height:22px;image-rendering:pixelated;margin-top:3px"></canvas><div style="font-family:'Space Mono',monospace;font-size:9px;color:#8286a3;margin-top:3px">NUMBER 1</div></div><div data-nt-box1><canvas data-nt-page1 width="32" height="46" style="width:112px;height:161px;image-rendering:pixelated;border:1px solid #303353;background:#0b0c14"></canvas><canvas data-nt-does1 width="40" height="8" style="display:block;width:112px;height:22px;image-rendering:pixelated;margin-top:3px"></canvas><div style="font-family:'Space Mono',monospace;font-size:9px;color:#8286a3;margin-top:3px">NUMBER 2</div></div><div data-nt-box2><canvas data-nt-page2 width="32" height="46" style="width:112px;height:161px;image-rendering:pixelated;border:1px solid #303353;background:#0b0c14"></canvas><canvas data-nt-does2 width="40" height="8" style="display:block;width:112px;height:22px;image-rendering:pixelated;margin-top:3px"></canvas><div style="font-family:'Space Mono',monospace;font-size:9px;color:#8286a3;margin-top:3px">NUMBER 3</div></div><div data-nt-box3><canvas data-nt-page3 width="32" height="46" style="width:112px;height:161px;image-rendering:pixelated;border:1px solid #303353;background:#0b0c14"></canvas><canvas data-nt-does3 width="40" height="8" style="display:block;width:112px;height:22px;image-rendering:pixelated;margin-top:3px"></canvas><div style="font-family:'Space Mono',monospace;font-size:9px;color:#8286a3;margin-top:3px">NUMBER 4</div></div></div>
@@ -205,19 +472,14 @@
             <div data-nt-note style="min-height:35px;flex-basis:100%;font-family:'Space Mono',monospace;font-size:11px;color:#9093aa;line-height:1.6"></div>
           </div>
         </div>
-        <div style="max-width:532px;margin:16px 0 0">
-          <div style="display:flex;justify-content:space-between;font-family:'Space Mono',monospace;font-size:9px;color:#8286a3;margin-bottom:4px"><span>1 NUMBER PER NOTE</span><span>ALL 192</span></div>
-          <input data-nt-len type="range" min="0" max="5" step="1" style="width:100%;accent-color:#fbbf24">
-          <div data-nt-lab style="min-height:19px;font-family:'Space Mono',monospace;font-size:11px;color:#9093aa;margin-top:6px"></div>
-        </div>
-        <div style="font-size:12px;color:#9093aa;line-height:1.7;max-width:820px;margin-top:16px">The page of notes is itself a small picture, in which the figure can be made out. The first number came out as dark to light and the second as cool to warm. Stable Diffusion's notes have been found to work in a similar way, with brightness and shape in some numbers and pairs of opposite colours in others.<a href="#ref-colourlatent" style="color:#a78bfa;text-decoration:none;font-size:10px;vertical-align:super;font-family:'Space Mono',monospace"> [ref]</a> With short notes the large soft areas survive and the fine detail goes first: the sign, the eyes, the bubbles.</div>
-        <div style="font-size:11px;color:#8286a3;font-style:italic;line-height:1.6;max-width:820px;margin-top:10px">Simplified: these notes are calculated directly from this one picture with principal component analysis, and every cell is treated separately, which is why the edges of the cells show. A real VAE is a network trained on many pictures. It also looks at the surroundings of a cell, and it rebuilds a picture better from the same number of values. The cells are also coarse for this picture, which is 256 pixels wide: enlarged to 1024, it would have only 2 by 2 of its pixels in each cell of Stable Diffusion.</div>
+        <div style="font-size:12px;color:#9093aa;line-height:1.7;margin-top:16px">The page of notes is itself a small picture, in which the figure can be made out. The first number came out as dark to light and the second as cool to warm. Stable Diffusion's notes have been found to work in a similar way, with brightness and shape in some numbers and pairs of opposite colours in others.<a href="#ref-colourlatent" style="color:#a78bfa;text-decoration:none;font-size:10px;vertical-align:super;font-family:'Space Mono',monospace"> [ref]</a> With short notes the large soft areas survive and the fine detail goes first: the sign, the eyes, the bubbles.</div>
+        <div style="font-size:11px;color:#8286a3;font-style:italic;line-height:1.6;margin-top:10px">Simplified: these notes are calculated directly from this one picture with principal component analysis, and every cell is treated separately, which is why the edges of the cells show. A real VAE is a network trained on many pictures. It also looks at the surroundings of a cell, and it rebuilds a picture better from the same number of values. The cells are also coarse for this picture, which is 256 pixels wide: enlarged to 1024, it would have only 2 by 2 of its pixels in each cell of Stable Diffusion.</div>
       </div>
 
-      <p style="color:#9093aa;margin:0 0 16px;font-size:14px;max-width:820px;line-height:1.8"><strong style="color:#d0d2e0">The prompt.</strong> The prompt becomes numbers in a second network, the <strong style="color:#d0d2e0">text encoder</strong>. It turns a piece of text into a list of numbers, called a <strong style="color:#d0d2e0">vector</strong> or an <strong style="color:#d0d2e0">embedding</strong>. Where a note records how a cell looks, this list records what the text means: texts with a similar meaning get similar numbers, so they lie close together, like neighbours on a map.<a href="#ref-hai" style="color:#a78bfa;text-decoration:none;font-size:10px;vertical-align:super;font-family:'Space Mono',monospace"> [ref]</a> That order comes from how the encoder was trained. CLIP, the text encoder of Stable Diffusion 1.5, was shown 400 million pictures with their captions and learned to give a picture and its own caption similar numbers.<a href="#ref-clip" style="color:#a78bfa;text-decoration:none;font-size:10px;vertical-align:super;font-family:'Space Mono',monospace"> [ref]</a> Words that describe similar pictures ended up with similar numbers as a result.</p>
-      <p style="color:#9093aa;margin:0 0 16px;font-size:14px;max-width:820px;line-height:1.8"><strong style="color:#d0d2e0">What this means for our model.</strong> Both spaces are ours to choose. For the picture, the question is the fine detail that notes leave out. In a photograph of a field the loss goes unnoticed, because slightly different grass is still grass.<a href="#ref-dieleman" style="color:#a78bfa;text-decoration:none;font-size:10px;vertical-align:super;font-family:'Space Mono',monospace"> [ref]</a> In pixel art a single pixel out of place can be seen. We can look for notes that keep every pixel where it belongs, which this document calls the latent route, or leave the notes out and let the model work on the pixels directly, the pixel route. For the prompt, a ready-made text encoder already knows which words belong together. That leaves our model to learn what each region of that space looks like as pixel art.</p>
-      <p style="color:#9093aa;margin:0 0 28px;font-size:14px;max-width:820px;line-height:1.8">How a model goes from a prompt to a page of notes of its own comes later in this chapter. Decision 1 covers the method, and <a href="#demo-words" style="color:#fbbf24;text-decoration:none">[demo]</a>, after Decision 4, shows a whole model at work, with a map on which words of similar meaning lie close together.</p>
-      <div style="max-width:820px;background:#101722;border:1px solid #24405e;border-left:3px solid #60a5fa;padding:12px 16px;font-size:13px;color:#b3cdf0;line-height:1.7"><span style="font-family:'Space Mono',monospace;font-size:10px;color:#60a5fa;text-transform:uppercase;letter-spacing:0.1em;display:block;margin-bottom:4px">Technically</span>The VAE is an autoencoder: a network trained to rebuild its input. The note of a cell is a vector, like the numbers of the prompt. The space of the prompt is usually called the embedding space, which keeps it apart from the latent space of the picture.</div>
+      <p style="color:#9093aa;margin:0 0 16px;font-size:14px;line-height:1.8"><strong style="color:#d0d2e0">The prompt.</strong> The prompt becomes numbers in a second network, the <strong style="color:#d0d2e0">text encoder</strong>. It turns a piece of text into a list of numbers, called a <strong style="color:#d0d2e0">vector</strong> or an <strong style="color:#d0d2e0">embedding</strong>. Where a note records how a cell looks, this list records what the text means: texts with a similar meaning get similar numbers, so they lie close together, like neighbours on a map.<a href="#ref-hai" style="color:#a78bfa;text-decoration:none;font-size:10px;vertical-align:super;font-family:'Space Mono',monospace"> [ref]</a> That order comes from how the encoder was trained. CLIP, the text encoder of Stable Diffusion 1.5, was shown 400 million pictures with their captions and learned to give a picture and its own caption similar numbers.<a href="#ref-clip" style="color:#a78bfa;text-decoration:none;font-size:10px;vertical-align:super;font-family:'Space Mono',monospace"> [ref]</a> Words that describe similar pictures ended up with similar numbers as a result.</p>
+      <p style="color:#9093aa;margin:0 0 16px;font-size:14px;line-height:1.8"><strong style="color:#d0d2e0">What this means for our model.</strong> Both spaces are ours to choose. For the picture, the question is the fine detail that notes leave out. In a photograph of a field the loss goes unnoticed, because slightly different grass is still grass.<a href="#ref-dieleman" style="color:#a78bfa;text-decoration:none;font-size:10px;vertical-align:super;font-family:'Space Mono',monospace"> [ref]</a> In pixel art a single pixel out of place can be seen. We can look for notes that keep every pixel where it belongs, which this document calls the latent route, or leave the notes out and let the model work on the pixels directly, the pixel route. For the prompt, a ready-made text encoder already knows which words belong together. That leaves our model to learn what each region of that space looks like as pixel art.</p>
+      <p style="color:#9093aa;margin:0 0 28px;font-size:14px;line-height:1.8">How a model goes from a prompt to a page of notes of its own comes later in this chapter. Decision 1 covers the method, and <a href="#demo-words" style="color:#fbbf24;text-decoration:none">[demo]</a>, after Decision 4, shows a whole model at work, with a map on which words of similar meaning lie close together.</p>
+      <div style="background:#101722;border:1px solid #24405e;border-left:3px solid #60a5fa;padding:12px 16px;font-size:13px;color:#b3cdf0;line-height:1.7"><span style="font-family:'Space Mono',monospace;font-size:10px;color:#60a5fa;text-transform:uppercase;letter-spacing:0.1em;display:block;margin-bottom:4px">Technically</span>The VAE is an autoencoder: a network trained to rebuild its input. The note of a cell is a vector, like the numbers of the prompt. The space of the prompt is usually called the embedding space, which keeps it apart from the latent space of the picture.</div>
     </div>
   </div>
 
@@ -226,7 +488,7 @@
     <div style="max-width:1200px;margin:0 auto">
       <div style="font-family:'Space Mono',monospace;font-size:12px;color:#9093aa;letter-spacing:0.16em;text-transform:uppercase;margin-bottom:8px">Before the decisions · the vocabulary</div>
       <h2 style="font-family:'VT323',monospace;font-size:48px;color:#d0d2e0;margin:0 0 8px">PARADIGM, MODEL, VAE</h2>
-      <p style="color:#9093aa;margin:0 0 32px;font-size:14px;max-width:780px;line-height:1.8">The VAE from the last section is one part of an image model. The model as a whole has a name too, and so does the method it generates by. <em style="color:#d0d2e0">Diffusion</em>, <em style="color:#d0d2e0">SDXL</em>, <em style="color:#d0d2e0">VAE</em>; three words that get thrown around quite a bit and they live at three different levels. We will untangle them once, so every decision after this becomes legible.</p>
+      <p style="color:#9093aa;margin:0 0 32px;font-size:14px;line-height:1.8">The VAE from the last section is one part of an image model. The model as a whole has a name too, and so does the method it generates by. <em style="color:#d0d2e0">Diffusion</em>, <em style="color:#d0d2e0">SDXL</em>, <em style="color:#d0d2e0">VAE</em>; three words that get thrown around quite a bit and they live at three different levels. We will untangle them once, so every decision after this becomes legible.</p>
 
       <!-- LEVEL 1: paradigm vs implementation -->
       <div style="background:#12131e;border:1px solid #252840;padding:24px;margin-bottom:14px">
@@ -274,7 +536,7 @@
           <span style="font-family:'Space Mono',monospace;font-size:10px;color:#0b0c14;background:#22d3ee;padding:3px 8px;letter-spacing:0.1em">AXIS 1</span>
           <span style="font-family:'VT323',monospace;font-size:24px;color:#d0d2e0">DOES A VAE EVEN EXIST?</span>
         </div>
-        <p style="font-size:13px;color:#9093aa;line-height:1.7;margin:0 0 18px;max-width:820px">Where does the backbone do its work, directly on <strong style="color:#d0d2e0">pixels</strong>, or inside a small <strong style="color:#d0d2e0">compressed latent</strong> that a VAE encodes into and decodes out of? This is a modelling choice, and it sets the compute.</p>
+        <p style="font-size:13px;color:#9093aa;line-height:1.7;margin:0 0 18px">Where does the backbone do its work, directly on <strong style="color:#d0d2e0">pixels</strong>, or inside a small <strong style="color:#d0d2e0">compressed latent</strong> that a VAE encodes into and decodes out of? This is a modelling choice, and it sets the compute.</p>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px">
           <div style="background:#1a1026;border:1px solid #3d2b6e;padding:16px">
             <div style="font-family:'VT323',monospace;font-size:18px;color:#a78bfa;line-height:1.05">LATENT DIFFUSION</div>
@@ -304,7 +566,7 @@
           <span style="font-family:'Space Mono',monospace;font-size:10px;color:#0b0c14;background:#fbbf24;padding:3px 8px;letter-spacing:0.1em">AXIS 2</span>
           <span style="font-family:'VT323',monospace;font-size:24px;color:#d0d2e0">IS THE VAE INSIDE THE MODEL, OR AN ADD-ON?</span>
         </div>
-        <p style="font-size:13px;color:#9093aa;line-height:1.7;margin:0 0 18px;max-width:820px">A packaging question, not a modelling one. <em>Given</em> that a VAE (and a text encoder) exist, do they live <strong style="color:#d0d2e0">inside the checkpoint</strong>, or as <strong style="color:#d0d2e0">separate nodes</strong> we load alongside the backbone?</p>
+        <p style="font-size:13px;color:#9093aa;line-height:1.7;margin:0 0 18px">A packaging question, not a modelling one. <em>Given</em> that a VAE (and a text encoder) exist, do they live <strong style="color:#d0d2e0">inside the checkpoint</strong>, or as <strong style="color:#d0d2e0">separate nodes</strong> we load alongside the backbone?</p>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px">
           <div style="background:#1d1f2c;border:1px solid #303353;padding:18px">
             <div style="font-family:'VT323',monospace;font-size:20px;color:#d0d2e0">BUNDLED · one file</div>
@@ -331,7 +593,7 @@
     <div style="max-width:1200px;margin:0 auto">
       <div style="font-family:'Space Mono',monospace;font-size:12px;color:#9093aa;letter-spacing:0.16em;text-transform:uppercase;margin-bottom:8px">Every option is judged on</div>
       <h2 style="font-family:'VT323',monospace;font-size:48px;color:#d0d2e0;margin:0 0 12px">THE 7 AXES</h2>
-      <p style="color:#9093aa;margin:0 0 28px;font-size:14px;max-width:820px;line-height:1.8">From here the project comes down to <strong style="color:#d0d2e0">four big decisions</strong>: <strong style="color:#d0d2e0">how</strong> the model generates, <strong style="color:#d0d2e0">what</strong> it draws, at <strong style="color:#d0d2e0">what size and palette</strong>, and <strong style="color:#d0d2e0">who reads the prompt</strong>. Each has several options, and every option is strong in some respects and weak in others. The seven axes below are what an option is judged on, and it earns its place by doing well where it counts for a small model that runs on modest hardware. Decision 1 gives both of its options a score out of 5 on each axis.</p>
+      <p style="color:#9093aa;margin:0 0 28px;font-size:14px;line-height:1.8">From here the project comes down to <strong style="color:#d0d2e0">four big decisions</strong>: <strong style="color:#d0d2e0">how</strong> the model generates, <strong style="color:#d0d2e0">what</strong> it draws, at <strong style="color:#d0d2e0">what size and palette</strong>, and <strong style="color:#d0d2e0">who reads the prompt</strong>. Each has several options, and every option is strong in some respects and weak in others. The seven axes below are what an option is judged on, and it earns its place by doing well where it counts for a small model that runs on modest hardware. Decision 1 gives both of its options a score out of 5 on each axis.</p>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px">
         <div style="background:#12131e;border:1px solid #252840;padding:16px 20px;display:flex;gap:12px;align-items:flex-start">
           <div style="width:8px;height:8px;background:#a78bfa;margin-top:6px;flex-shrink:0"></div>
@@ -370,7 +632,7 @@
     <div style="max-width:1200px;margin:0 auto">
       <div data-decision style="font-family:'VT323',monospace;font-size:34px;line-height:1.1;color:#fbbf24;text-transform:uppercase;margin-bottom:4px">Decision 1, The Big One</div>
       <h2 style="font-family:'VT323',monospace;font-size:48px;color:#d0d2e0;margin:0 0 8px">DECODE PARADIGM</h2>
-      <p style="color:#9093aa;margin:0 0 10px;font-size:14px;max-width:820px;line-height:1.8">The first decision is <strong style="color:#d0d2e0">how</strong> the model generates. Diffusion starts from noise and improves the whole picture a little at every step. Autoregressive generation draws the picture one piece after another, and every new piece depends on the ones before it. Each has a board below that shows how it works, with a demo and its scores on the seven axes.</p>
+      <p style="color:#9093aa;margin:0 0 10px;font-size:14px;line-height:1.8">The first decision is <strong style="color:#d0d2e0">how</strong> the model generates. Diffusion starts from noise and improves the whole picture a little at every step. Autoregressive generation draws the picture one piece after another, and every new piece depends on the ones before it. Each has a board below that shows how it works, with a demo and its scores on the seven axes.</p>
       <p style="color:#9093aa;margin:0 0 40px;font-size:14px">Which of the two is the better fit for pixel art? The lean is diffusion, for the reasons given below the two boards. The decision stays open and gets revisited if the measurements ever favour autoregression.</p>
 
       <!-- TWO BOARDS -->
@@ -403,24 +665,24 @@
             <div style="margin-top:8px;font-size:11px;color:#fbbf24">⚠ Cleanup pass required, pixel-perfection is post-hoc, not guaranteed</div>
           </div>
 
-          <div style="font-size:12px;color:#9093aa;line-height:1.7;margin-bottom:14px">At every step the same network predicts the noise in the picture, and a slice of it is removed.<a href="#ref-ddpm" style="color:#a78bfa;text-decoration:none;font-size:9px;vertical-align:super;font-family:'Space Mono',monospace"> [ref]</a> Training is the reverse: noise a clean image by a known amount and ask the network to point at the noise. That is the classic training recipe; Chapter 4 picks a newer one, flow matching, where the network points along the path from noise to image instead. The scheduler, also called the sampler (DDIM, DPM++, Euler), decides how large the steps are and how many are taken when a picture is made.</div>
+          <div style="font-size:12px;color:#9093aa;line-height:1.7;margin-bottom:14px">At every step the same network predicts the noise in the picture, and a slice of it is removed.<a href="#ref-ddpm" style="color:#a78bfa;text-decoration:none;font-size:9px;vertical-align:super;font-family:'Space Mono',monospace"> [ref]</a> Training is the reverse: noise a clean image by a known amount and ask the network to point at the noise. That is the classic training recipe; Chapter 4 picks a newer one, flow matching, where the network points along the path from noise to image instead. The scheduler, also called the sampler (DDIM, DPM++, Euler), decides how large the steps are and how many are taken when a picture is made. The large shapes settle first and the fine detail last, because noise hides fine detail sooner than it hides large shapes.<a href="#ref-spectral" style="color:#a78bfa;text-decoration:none;font-size:9px;vertical-align:super;font-family:'Space Mono',monospace"> [ref]</a></div>
 
           <!-- DEMO · DENOISING -->
           <div data-demo="denoise" style="background:#0b0c14;border:1px solid #3d2b6e;padding:16px;margin-bottom:20px">
             <div style="font-family:'Space Mono',monospace;font-size:10px;color:#fbbf24;text-transform:uppercase;letter-spacing:0.14em;margin-bottom:10px">Try it · noise to picture</div>
             <div style="display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap">
-              <div data-by="AiliotAlderson · Pixel Perfect" style="width:168px;flex-shrink:0"><canvas data-dn-canvas width="104" height="152" style="width:168px;height:246px;image-rendering:pixelated;border:1px solid #303353;background:#06070d"></canvas></div>
+              <div data-by="AiliotAlderson · Pixel Perfect" style="width:210px;max-width:100%;flex-shrink:0"><canvas data-dn-canvas width="208" height="304" style="display:block;width:100%;height:auto;box-sizing:border-box;image-rendering:pixelated;border:1px solid #303353;background:#06070D"></canvas></div>
               <div style="flex:1;min-width:200px;display:flex;flex-direction:column;gap:10px">
                 <div>
                   <div style="display:flex;justify-content:space-between;font-family:'Space Mono',monospace;font-size:9px;color:#8286a3;margin-bottom:4px"><span>PURE NOISE</span><span>CLEAN IMAGE</span></div>
-                  <input data-dn-slider type="range" min="0" max="100" style="width:100%;accent-color:#fbbf24">
+                  <input data-dn-slider type="range" min="0" max="30" step="1" style="width:100%;accent-color:#fbbf24">
                 </div>
                 <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-                  <button data-dn-play style="font-family:'Space Mono',monospace;font-size:10px;color:#0b0c14;background:#a78bfa;border:none;padding:8px 12px;cursor:pointer;letter-spacing:0.08em">RUN 8 STEPS</button>
+                  <button data-dn-play style="font-family:'Space Mono',monospace;font-size:10px;color:#0b0c14;background:#a78bfa;border:none;padding:8px 12px;cursor:pointer;letter-spacing:0.08em">RUN 30 STEPS</button>
                   <div data-dn-label style="font-family:'Space Mono',monospace;font-size:10px;color:#9093aa"></div>
                 </div>
-                <div style="font-size:11px;color:#9093aa;line-height:1.6">A reference image with real noise mixed in. Generation walks the slider left to right, one slice per step.</div>
-                <div style="font-size:10px;color:#8286a3;font-style:italic;line-height:1.6">Illustration: a real model denoises the latent, not the picture, and its in-between frames look stranger than this blend.</div>
+                <div style="font-size:11px;color:#9093aa;line-height:1.6">The start is nothing but noise.<a href="#ref-illustrated" style="color:#a78bfa;text-decoration:none;font-size:9px;vertical-align:super;font-family:'Space Mono',monospace"> [ref]</a> Here, after about a dozen steps, some patches are lighter or bluer than the rest. Then a figure can be made out, and the lines and small details come last. The demo is modelled on the steps of a real SDXL model, saved one by one.<a href="#ref-steps" style="color:#a78bfa;text-decoration:none;font-size:9px;vertical-align:super;font-family:'Space Mono',monospace"> [ref]</a> Such a model removes the noise from the notes, and each saved step is the notes painted by the decoder. The noise in those pictures is blotchy. We take the reason to be that one noisy note is painted as a whole cell of 8 by 8 pixels.<a href="#ref-sdxllatent" style="color:#a78bfa;text-decoration:none;font-size:9px;vertical-align:super;font-family:'Space Mono',monospace"> [ref]</a></div>
+                <div style="font-size:10px;color:#8286a3;font-style:italic;line-height:1.6">Simulated: the finished picture is known here, and how much of it shows at each step is calculated. In a real model the network works out what appears, and the starting noise has a say in it: the same prompt with the same starting noise gives the same picture, and other noise gives another one.<a href="#ref-sdblog" style="color:#a78bfa;text-decoration:none;font-size:9px;vertical-align:super;font-family:'Space Mono',monospace"> [ref]</a> The picture was made by Pixel Perfect in 30 steps, so the demo takes 30 as well.</div>
               </div>
             </div>
           </div>
@@ -572,7 +834,7 @@
     <div style="max-width:1200px;margin:0 auto">
       <div data-decision style="font-family:'VT323',monospace;font-size:34px;line-height:1.1;color:#fbbf24;text-transform:uppercase;margin-bottom:4px">Decision 2</div>
       <h2 style="font-family:'VT323',monospace;font-size:48px;color:#d0d2e0;margin:0 0 8px">SUBJECT SCOPE</h2>
-      <p style="color:#9093aa;margin:0 0 8px;font-size:14px;max-width:820px;line-height:1.8">Decision 1 set <em>how</em> the model draws; this one sets <em>what</em> it draws. The choice feeds straight into model size and how much data we will need to find or generate.</p>
+      <p style="color:#9093aa;margin:0 0 8px;font-size:14px;line-height:1.8">Decision 1 set <em>how</em> the model draws; this one sets <em>what</em> it draws. The choice feeds straight into model size and how much data we will need to find or generate.</p>
       <p style="color:#8286a3;margin:0 0 32px;font-size:13px">A spectrum, not a binary. Narrower = smaller model + less data needed, but less useful.</p>
 
       <!-- SPECTRUM -->
@@ -676,21 +938,27 @@
     <div style="max-width:1200px;margin:0 auto">
       <div style="font-family:'Space Mono',monospace;font-size:12px;color:#9093aa;letter-spacing:0.16em;text-transform:uppercase;margin-bottom:8px">The parts working together</div>
       <h2 style="font-family:'VT323',monospace;font-size:48px;color:#d0d2e0;margin:0 0 12px">A WHOLE MODEL IN MINIATURE</h2>
-      <p style="color:#9093aa;margin:0 0 16px;font-size:14px;max-width:820px;line-height:1.8">Decision 1 was about how a picture is drawn, and Decision 4 about who reads the prompt. This section puts the two together. It builds on two things from "Latent space": the page of notes, which an encoder writes and a decoder paints from, and the vector, the list of numbers that holds what a text means. The method is diffusion, here working on the notes.</p>
-      <p style="color:#9093aa;margin:0 0 16px;font-size:14px;max-width:820px;line-height:1.8"><strong style="color:#d0d2e0">From the prompt to the picture.</strong> To make a picture, an image model writes the notes itself and leaves the painting to the decoder. It starts from random notes, which the decoder would paint as noise, and changes them a little in each of a number of steps. The part that decides the changes is the <strong style="color:#d0d2e0">denoiser</strong>, which most of this document calls the backbone. At every step it is given the notes as they are and the numbers of the prompt, and it moves the notes a short way in the direction that fits the prompt better. It learned those directions by practising on pictures with captions: the notes of a real picture were mixed with random numbers, and the denoiser, given the numbers of the caption, had to say which way the real notes lay. After the last step the decoder paints the notes as a picture.</p>
-      <p style="color:#9093aa;margin:0 0 16px;font-size:14px;max-width:820px;line-height:1.8"><strong style="color:#d0d2e0">What the random start decides.</strong> A prompt describes only part of a picture. "A happy face" asks for a smile and says nothing about the eyes, so the prompt pushes the notes towards a smile and leaves the eyes to the place where the notes started: one start ends as a happy face with sleepy eyes, another as a happy face with wide-open eyes. The push is the same and the starting place differs, so the picture differs. The random notes are produced from a number called the <strong style="color:#d0d2e0">seed</strong>. The same prompt with the same seed gives the same picture again, and another seed gives a new one.</p>
-      <p style="color:#9093aa;margin:0 0 16px;font-size:14px;max-width:820px;line-height:1.8"><strong style="color:#d0d2e0">Why new words work.</strong> A model practises on a limited set of captions and is later given prompts that were in none of them. They work because a word reaches the denoiser as numbers. Cheerful has nearly the same numbers as happy, so it pushes the notes in nearly the same direction, and a model that was taught only happy paints a smile for cheerful too. This can be tested by shuffling the numbers between the words, so that each word carries the numbers of another: if the meaning held in the numbers is what makes an untaught word work, a shuffled word should fit its picture no more often than a guess would. The reach of new words ends at the decoder, which can paint only the kind of picture it has practised on. A model that has practised only on faces paints a face for a sword as well.</p>
-      <p style="color:#9093aa;margin:0 0 28px;font-size:14px;max-width:820px;line-height:1.8"><a href="#demo-words" style="color:#fbbf24;text-decoration:none">[demo]</a> is a whole image model, small enough to practise on this page. It makes faces, and a whole face has a single note of two numbers, so its latent space can be laid out as a board: every spot on the board is a note, drawn as the face the decoder paints from it. A random start is a random spot, and the denoiser moves the note across the board step by step. The arrow on a spot shows which way the prompt pushes a note that lies there. With "a happy face" the mouth changes on the way, and the eyes nearly always keep the state they had at the start.</p>
+      <p style="color:#9093aa;margin:0 0 16px;font-size:14px;line-height:1.8">Decision 1 was about how a picture is drawn, and Decision 4 about who reads the prompt. This section puts the two together. It builds on two things from "Latent space": the page of notes, which an encoder writes and a decoder paints from, and the vector, the list of numbers that holds what a text means. The method is diffusion, here working on the notes.</p>
+      <p style="color:#9093aa;margin:0 0 16px;font-size:14px;line-height:1.8"><strong style="color:#d0d2e0">From the prompt to the picture.</strong> To make a picture, an image model writes the notes itself and leaves the painting to the decoder. It starts from random notes, which the decoder would paint as noise, and changes them a little in each of a number of steps. The part that decides the changes is the <strong style="color:#d0d2e0">denoiser</strong>, which most of this document calls the backbone. At every step it is given the notes as they are and the numbers of the prompt, and it moves the notes a short way in the direction that fits the prompt better. It learned those directions by practising on pictures with captions: the notes of a real picture were mixed with random numbers, and the denoiser, given the numbers of the caption, had to say which way the real notes lay. After the last step the decoder paints the notes as a picture.</p>
+      <p style="color:#9093aa;margin:0 0 16px;font-size:14px;line-height:1.8"><strong style="color:#d0d2e0">What the random start decides.</strong> A prompt describes only part of a picture. "A happy face" asks for a smile and says nothing about the eyes, so the prompt pushes the notes towards a smile and leaves the eyes to the place where the notes started: one start ends as a happy face with sleepy eyes, another as a happy face with wide-open eyes. The push is the same and the starting place differs, so the picture differs. The random notes are produced from a number called the <strong style="color:#d0d2e0">seed</strong>. The same prompt with the same seed gives the same picture again, and another seed gives a new one.</p>
+      <p style="color:#9093aa;margin:0 0 16px;font-size:14px;line-height:1.8"><strong style="color:#d0d2e0">Why new words work.</strong> A model practises on a limited set of captions and is later given prompts that were in none of them. They work because a word reaches the denoiser as numbers. Cheerful has nearly the same numbers as happy, so it pushes the notes in nearly the same direction, and a model that was taught only happy paints a smile for cheerful too. This can be tested by shuffling the numbers between the words, so that each word carries the numbers of another: if the meaning held in the numbers is what makes an untaught word work, a shuffled word should fit its picture no more often than a guess would. The reach of new words ends at the decoder, which can paint only the kind of picture it has practised on. A model that has practised only on faces paints a face for a sword as well.</p>
+      <p style="color:#9093aa;margin:0 0 28px;font-size:14px;line-height:1.8"><a href="#demo-words" style="color:#fbbf24;text-decoration:none">[demo]</a> is a whole image model, small enough to practise on this page. It makes faces, and a whole face has a single note of two numbers, so its latent space can be laid out as a board: every spot on the board is a note, drawn as the face the decoder paints from it. A random start is a random spot, and the denoiser moves the note across the board step by step. The arrow on a spot shows which way the prompt pushes a note that lies there. With "a happy face" the mouth changes on the way, and the eyes nearly always keep the state they had at the start.</p>
       <div id="demo-words" data-demo="words" style="background:#12131e;border:1px solid #fbbf2440;border-left:3px solid #fbbf24;padding:24px;margin-bottom:28px">
         <div style="font-family:'Space Mono',monospace;font-size:10px;color:#fbbf24;text-transform:uppercase;letter-spacing:0.14em;margin-bottom:4px">Try it · a model that makes faces</div>
         <div style="font-family:'VT323',monospace;font-size:26px;color:#d0d2e0;margin-bottom:10px">FROM A PROMPT TO A FACE</div>
-        <div style="font-size:12px;color:#9093aa;line-height:1.7;max-width:820px;margin-bottom:16px">The model practises on 400 faces and is taught four words, marked in yellow. Worth trying after the practice: a word it was never taught, such as cheerful or angry, another start, and shuffled numbers.</div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px" data-ws-btns>
-          <button data-ws="train" style="font-family:'Space Mono',monospace;font-size:10px;color:#0b0c14;background:#fbbf24;border:1px solid #fbbf2455;padding:8px 12px;cursor:pointer;letter-spacing:0.06em">LET IT PRACTISE</button>
-          <button data-ws="again" style="font-family:'Space Mono',monospace;font-size:10px;color:#fbbf24;background:transparent;border:1px solid #fbbf2455;padding:8px 12px;cursor:pointer;letter-spacing:0.06em">NEW RANDOM START</button>
-          <button data-ws="mix" style="font-family:'Space Mono',monospace;font-size:10px;color:#fbbf24;background:transparent;border:1px solid #fbbf2455;padding:8px 12px;cursor:pointer;letter-spacing:0.06em">SHUFFLE THE NUMBERS OF THE WORDS</button>
+        <div style="font-size:12px;color:#9093aa;line-height:1.7;margin-bottom:16px">The model practises on 400 faces and is taught four words, the ones in a frame. Worth trying after the practice: a word it was never taught, such as cheerful or angry, another start, and shuffled numbers.</div>
+        <div class="px-hold">
+          <div style="display:flex;gap:8px 16px;flex-wrap:wrap;align-items:center">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;" data-ws-btns>
+              <button data-ws="train" style="font-family:'Space Mono',monospace;font-size:10px;color:#0b0c14;background:#fbbf24;border:1px solid #fbbf2455;padding:8px 12px;cursor:pointer;letter-spacing:0.06em">LET IT PRACTISE</button>
+              <button data-ws="again" style="font-family:'Space Mono',monospace;font-size:10px;color:#fbbf24;background:transparent;border:1px solid #fbbf2455;padding:8px 12px;cursor:pointer;letter-spacing:0.06em">NEW START</button>
+            </div>
+            <div style="flex:1 1 260px;display:flex;gap:12px;align-items:center">
+              <canvas data-ws-now width="96" height="96" style="flex-shrink:0;width:48px;height:48px;border:1px solid #303353"></canvas>
+              <div data-ws-state class="px-calm" style="font-family:'Space Mono',monospace;font-size:11px;color:#9093aa;line-height:1.6"></div>
+            </div>
+          </div>
         </div>
-        <div data-ws-state style="font-family:'Space Mono',monospace;font-size:11px;color:#9093aa;line-height:1.6;margin-bottom:16px"></div>
         <div style="display:flex;gap:10px;align-items:baseline;margin-bottom:8px"><span style="font-family:'VT323',monospace;font-size:34px;line-height:1;color:#fbbf24">1</span><span><span style="display:block;font-family:'VT323',monospace;font-size:22px;line-height:1.1;color:#d0d2e0">THE WORDS</span><span style="font-size:12px;color:#9093aa;line-height:1.5">Clicking a word makes it the prompt. The lines go to its five closest words.</span></span></div>
         <canvas data-ws-words height="400" style="display:block;width:100%;height:400px;box-sizing:border-box;margin-bottom:24px;border:1px solid #303353;background:#0b0c14"></canvas>
         <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
@@ -717,10 +985,11 @@
           </div>
         </div>
         <div style="font-size:13px;color:#d0d2e0;line-height:1.8;margin-top:20px">Faces that fit the word, measured on 27 mood words it was never taught:<br>with the words' own numbers <span data-ws-own style="color:#fbbf24;font-weight:700">not measured yet</span> · with the numbers shuffled <span data-ws-mixed style="color:#fbbf24;font-weight:700">not measured yet</span></div>
-        <div style="font-size:11px;color:#8286a3;font-style:italic;line-height:1.6;max-width:820px;margin-top:10px">Two small networks are trained live: an encoder and decoder with about 14,600 parameters together, and a denoiser with about 2,300. The denoiser learns with flow matching: it predicts the direction from a random start to a real note. The vectors of the 106 words are real: they were calculated beforehand with CLIP, for prompts of the form "a happy face", and cut from 768 numbers to 32. The map of words is flattened to fit the page, so the list of closest words is more reliable than the distances on it. The arrows show the push in the first step, and in later steps it turns a little. Simplified: here one note holds the whole picture, so even the random start paints as a face. A real model has one note per cell and its random start paints as noise. Whether a face fits was judged by our own sorting of the 27 words into the four taught moods. With shuffled numbers the result is about what guessing gives. Practice always starts from the same random numbers. With eight other starts for the denoiser the result was between 86% and 91% with the words' own numbers, and between 23% and 31% with shuffled ones.</div>
+        <div style="margin-top:10px"><button data-ws="mix" style="font-family:'Space Mono',monospace;font-size:10px;color:#fbbf24;background:transparent;border:1px solid #fbbf2455;padding:8px 12px;cursor:pointer;letter-spacing:0.06em">SHUFFLE THE NUMBERS OF THE WORDS</button></div>
+        <div style="font-size:11px;color:#8286a3;font-style:italic;line-height:1.6;margin-top:10px">Two small networks are trained live: an encoder and decoder with about 14,600 parameters together, and a denoiser with about 2,300. The denoiser learns with flow matching: it predicts the direction from a random start to a real note. The vectors of the 106 words are real: they were calculated beforehand with CLIP, for prompts of the form "a happy face", and cut from 768 numbers to 32. The map of words is flattened to fit the page, so the list of closest words is more reliable than the distances on it. The arrows show the push in the first step, and in later steps it turns a little. Simplified: here one note holds the whole picture, so even the random start paints as a face. A real model has one note per cell and its random start paints as noise. Whether a face fits was judged by our own sorting of the 27 words into the four taught moods. With shuffled numbers the result is about what guessing gives. Practice always starts from the same random numbers. With eight other starts for the denoiser the result was between 86% and 91% with the words' own numbers, and between 23% and 31% with shuffled ones.</div>
       </div>
 
-      <p style="color:#9093aa;margin:0 0 0px;font-size:14px;max-width:820px;line-height:1.8">The miniature gets one vector for the whole prompt. In Stable Diffusion and models like it the text encoder gives one vector for every word or part of a word, and the denoiser reads them through attention, the subject of the next section.<a href="#ref-runware" style="color:#a78bfa;text-decoration:none;font-size:10px;vertical-align:super;font-family:'Space Mono',monospace"> [ref]</a></p>
+      <p style="color:#9093aa;margin:0 0 0px;font-size:14px;line-height:1.8">The miniature gets one vector for the whole prompt. In Stable Diffusion and models like it the text encoder gives one vector for every word or part of a word, and the denoiser reads them through attention, the subject of the next section.<a href="#ref-runware" style="color:#a78bfa;text-decoration:none;font-size:10px;vertical-align:super;font-family:'Space Mono',monospace"> [ref]</a></p>
     </div>
   </div>
 
@@ -729,7 +998,7 @@
     <div style="max-width:1200px;margin:0 auto">
       <div style="font-family:'Space Mono',monospace;font-size:12px;color:#9093aa;letter-spacing:0.16em;text-transform:uppercase;margin-bottom:8px">Between the encoder and the image</div>
       <h2 style="font-family:'VT323',monospace;font-size:48px;color:#d0d2e0;margin:0 0 8px">HOW WORDS STEER THE PICTURE</h2>
-      <p style="color:#9093aa;margin:0 0 24px;font-size:14px;max-width:840px;line-height:1.8">Decision 4 picks <em>who reads</em> the prompt; this section is about what happens after the reading. The encoder hands over a list of vectors, and somehow "a red sword" has to end up as red pixels in the right place. The mechanism that does that is <strong style="color:#d0d2e0">attention</strong>, and it decides most of what this doc later calls prompt fidelity: whether attributes land on the right subject, whether two characters stay distinct, whether prose steers anything at all. It is also the core move of every modern model, language or image, so understanding it once pays off everywhere.</p>
+      <p style="color:#9093aa;margin:0 0 24px;font-size:14px;line-height:1.8">Decision 4 picks <em>who reads</em> the prompt; this section is about what happens after the reading. The encoder hands over a list of vectors, and somehow "a red sword" has to end up as red pixels in the right place. The mechanism that does that is <strong style="color:#d0d2e0">attention</strong>, and it decides most of what this doc later calls prompt fidelity: whether attributes land on the right subject, whether two characters stay distinct, whether prose steers anything at all. It is also the core move of every modern model, language or image, so understanding it once pays off everywhere.</p>
 
       <div style="background:#12131e;border:1px solid #252840;border-left:3px solid #22d3ee;padding:18px 22px;margin-bottom:16px">
         <div style="font-family:'Space Mono',monospace;font-size:10px;color:#22d3ee;text-transform:uppercase;letter-spacing:0.12em;margin-bottom:6px">Attention, in plain terms</div>
@@ -739,10 +1008,10 @@
       <div data-demo="attn" style="background:#12131e;border:1px solid #fbbf2440;border-left:3px solid #fbbf24;padding:24px;margin-bottom:16px">
         <div style="font-family:'Space Mono',monospace;font-size:10px;color:#fbbf24;text-transform:uppercase;letter-spacing:0.14em;margin-bottom:4px">Try it · point at the prompt</div>
         <div style="font-family:'VT323',monospace;font-size:26px;color:#d0d2e0;margin-bottom:14px">WHERE EACH WORD LANDS</div>
+        <div style="font-size:13px;color:#9093aa;line-height:1.7;margin-bottom:16px">The prompt below matches this reference image. Pointing at a phrase, tapping it, or reaching it with the Tab key lights up the image region whose patches attend to it most strongly.</div>
         <div style="display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start">
           <div data-by="mommymia · Pixel Perfect" style="width:224px;flex-shrink:0"><canvas data-at-canvas width="104" height="152" style="width:224px;height:328px;image-rendering:pixelated;border:1px solid #303353;background:#0b0c14"></canvas></div>
           <div style="flex:1;min-width:min(100%,280px);display:flex;flex-direction:column;gap:14px">
-            <div style="font-size:13px;color:#9093aa;line-height:1.7">The prompt below matches this reference image. Pointing at a phrase, tapping it, or reaching it with the Tab key lights up the image region whose patches attend to it most strongly.</div>
             <div style="font-size:15px;color:#d0d2e0;line-height:2.2;font-family:'IBM Plex Mono',monospace">a <span tabindex="0" role="button" data-at-chip="girl" style="border:1px solid #3a3d52;background:rgba(251,191,36,0.06);padding:3px 8px;cursor:pointer;transition:all 0.15s">girl with black hair</span> holding a <span tabindex="0" role="button" data-at-chip="sword" style="border:1px solid #3a3d52;background:rgba(251,191,36,0.06);padding:3px 8px;cursor:pointer;transition:all 0.15s">glowing pink katana</span>, a <span tabindex="0" role="button" data-at-chip="flower" style="border:1px solid #3a3d52;background:rgba(251,191,36,0.06);padding:3px 8px;cursor:pointer;transition:all 0.15s">flower in her hair</span></div>
             <div style="font-size:12px;color:#9093aa;line-height:1.7;background:#1d1f2c;padding:10px 14px;border-left:2px solid #fbbf24">Mechanically: the prompt's embedding vectors act as the <strong style="color:#d0d2e0">reference material</strong> (keys and values); each image patch asks its own <strong style="color:#d0d2e0">question</strong> (a query) and pulls in a weighted blend of the words that answer it. That is how "pink" lands on the katana and not on the hair. During training the prompt is randomly dropped 10 to 20% of the time, so the model also learns to draw unprompted; CFG exploits that by running both versions and leaning towards the prompted one.<a href="#ref-cfg" style="color:#a78bfa;text-decoration:none;font-size:10px;vertical-align:super;font-family:'Space Mono',monospace"> [ref]</a></div>
             <div style="font-size:11px;color:#8286a3;font-style:italic;line-height:1.6">Illustration: the highlighted regions are hand-marked for this demo. In a real model the attention maps are learned, soft, and per-layer, but they concentrate in exactly this way.</div>
@@ -759,7 +1028,7 @@
     <div style="max-width:1200px;margin:0 auto">
       <div style="font-family:'Space Mono',monospace;font-size:12px;color:#9093aa;letter-spacing:0.16em;text-transform:uppercase;margin-bottom:8px">End to end</div>
       <h2 style="font-family:'VT323',monospace;font-size:48px;color:#d0d2e0;margin:0 0 12px">THE PIPELINE</h2>
-      <p style="color:#9093aa;margin:0 0 28px;font-size:14px;max-width:820px;line-height:1.8">The four decisions above each pick a component; this is how they fit together into one working system. Follow a single prompt from text all the way to finished pixels; every stage here is something a later chapter measures or builds.</p>
+      <p style="color:#9093aa;margin:0 0 28px;font-size:14px;line-height:1.8">The four decisions above each pick a component; this is how they fit together into one working system. Follow a single prompt from text all the way to finished pixels; every stage here is something a later chapter measures or builds.</p>
 
       <div style="display:flex;flex-direction:column;gap:0">
 
@@ -858,7 +1127,7 @@
       <div data-demo="distill" style="background:#12131e;border:1px solid #fbbf2440;border-left:3px solid #fbbf24;padding:24px;margin-top:20px">
         <div style="font-family:'Space Mono',monospace;font-size:10px;color:#fbbf24;text-transform:uppercase;letter-spacing:0.14em;margin-bottom:4px">Try it · why fewer steps can work</div>
         <div style="font-family:'VT323',monospace;font-size:26px;color:#d0d2e0;margin-bottom:14px">THE SHORTCUT STEP 6 BUYS</div>
-        <div style="font-size:12px;color:#9093aa;line-height:1.7;max-width:820px;margin-bottom:16px">Generation is a walk from noise to image, and <strong style="color:#d0d2e0">every step costs one full run of the network</strong>. The <span style="color:#a78bfa">teacher</span> follows the curved path its training produced, in 32 small steps. Each step goes straight ahead, so with only 4 steps the teacher <span style="color:#fb7185">leaves the curve and misses the picture</span>. <span style="color:#34d399">Distillation</span> trains a student to jump along a straightened path, where 4 steps are enough. The student starts where the teacher starts and ends where the 32-step teacher ends, at an eighth of the cost.</div>
+        <div style="font-size:12px;color:#9093aa;line-height:1.7;margin-bottom:16px">Generation is a walk from noise to image, and <strong style="color:#d0d2e0">every step costs one full run of the network</strong>. The <span style="color:#a78bfa">teacher</span> follows the curved path its training produced, in 32 small steps. Each step goes straight ahead, so with only 4 steps the teacher <span style="color:#fb7185">leaves the curve and misses the picture</span>. <span style="color:#34d399">Distillation</span> trains a student to jump along a straightened path, where 4 steps are enough. The student starts where the teacher starts and ends where the 32-step teacher ends, at an eighth of the cost.</div>
         <div style="display:flex;flex-direction:column;gap:14px">
           <div>
             <canvas data-ds-canvas width="560" height="240" style="width:100%;max-width:560px;height:auto;display:block;background:#0b0c14;border:1px solid #303353"></canvas>
@@ -891,14 +1160,14 @@
     <div style="position:relative;max-width:1200px;margin:0 auto">
       <div style="display:inline-block;font-family:'Space Mono',monospace;font-size:11px;color:#0b0c14;background:#34d399;padding:5px 12px;letter-spacing:0.14em;text-transform:uppercase;margin-bottom:24px">Chapter 02 · Direction · settled, assumed, open</div>
       <h2 style="font-family:'VT323',monospace;font-size:clamp(56px,8vw,96px);line-height:0.92;margin:0 0 24px;color:#d0d2e0">TWO ROADS<br>TO SMALL</h2>
-      <div style="max-width:680px;font-size:12px;color:#8286a3;font-family:'Space Mono',monospace;margin:0 0 16px;line-height:1.6">Chapter 1 laid out the options. The requirements of the project now narrow them down.</div>
-      <p style="max-width:680px;font-size:16px;color:#9093aa;margin:0 0 16px;line-height:1.8"><strong style="color:#d0d2e0">Scope settled:</strong> the goal is a general pixel-art model that generates characters, backgrounds, objects, and whole scenes, with instruction-following, img2img, and LoRA support. The quality bar is to <strong style="color:#34d399">match the reference images.</strong> The deliverable has to land at the sizes people actually use, around 1024px and up; <em>how it gets there</em> is exactly what stays open.</p>
-      <div style="max-width:680px;background:#12131e;border:1px solid #f472b6;border-left:3px solid #f472b6;padding:14px 18px;margin-bottom:16px">
+      <div style="font-size:12px;color:#8286a3;font-family:'Space Mono',monospace;margin:0 0 16px;line-height:1.6">Chapter 1 laid out the options. The requirements of the project now narrow them down.</div>
+      <p style="font-size:16px;color:#9093aa;margin:0 0 16px;line-height:1.8"><strong style="color:#d0d2e0">Scope settled:</strong> the goal is a general pixel-art model that generates characters, backgrounds, objects, and whole scenes, with instruction-following, img2img, and LoRA support. The quality bar is to <strong style="color:#34d399">match the reference images.</strong> The deliverable has to land at the sizes people actually use, around 1024px and up; <em>how it gets there</em> is exactly what stays open.</p>
+      <div style="background:#12131e;border:1px solid #f472b6;border-left:3px solid #f472b6;padding:14px 18px;margin-bottom:16px">
         <div style="font-family:'Space Mono',monospace;font-size:10px;color:#f472b6;text-transform:uppercase;letter-spacing:0.12em;margin-bottom:6px">The thesis</div>
         <div style="font-size:14px;color:#d0d2e0;line-height:1.7"><strong>The hypothesis from the opening: a model that only makes pixel art has far less to learn, so it can be a fraction of the size and still make images that look good and are full of detail.</strong> The comparison is a finetune: an existing model trained further on pixel art. A finetune drags along everything its photo base learned (a photo VAE, capacity for pores, bokeh, endless texture) and pixel art uses almost none of it. Without that baggage, every parameter works on the actual domain. Matching the finetunes at a fraction of their size is the goal, and exceeding them is the stretch goal; Chapter 5's data curation and preference tuning are the levers for it.</div>
       </div>
-      <div style="max-width:680px;background:#101722;border:1px solid #24405e;border-left:3px solid #60a5fa;padding:12px 16px;margin-bottom:16px;font-size:13px;color:#b3cdf0;line-height:1.7"><span style="font-family:'Space Mono',monospace;font-size:10px;color:#60a5fa;text-transform:uppercase;letter-spacing:0.1em;display:block;margin-bottom:4px">What "pixel art" means here</span>The detailed, painterly pixel style of the references: rich palettes, fine features, selective dithering. <strong style="color:#fff">Not</strong> the chunky 32×32 / 64×64 retro sprite look. This distinction drives the resolution and data decisions that follow.</div>
-      <div style="background:#12131e;border:1px solid #34d399;border-left:3px solid #34d399;padding:16px 20px;max-width:680px">
+      <div style="background:#101722;border:1px solid #24405e;border-left:3px solid #60a5fa;padding:12px 16px;margin-bottom:16px;font-size:13px;color:#b3cdf0;line-height:1.7"><span style="font-family:'Space Mono',monospace;font-size:10px;color:#60a5fa;text-transform:uppercase;letter-spacing:0.1em;display:block;margin-bottom:4px">What "pixel art" means here</span>The detailed, painterly pixel style of the references: rich palettes, fine features, selective dithering. <strong style="color:#fff">Not</strong> the chunky 32×32 / 64×64 retro sprite look. This distinction drives the resolution and data decisions that follow.</div>
+      <div style="background:#12131e;border:1px solid #34d399;border-left:3px solid #34d399;padding:16px 20px">
         <div style="font-family:'Space Mono',monospace;font-size:10px;color:#34d399;text-transform:uppercase;letter-spacing:0.12em;margin-bottom:6px">Settled vs open · the honest ledger</div>
         <div style="font-size:14px;color:#d0d2e0;line-height:1.7"><strong style="color:#34d399">Settled:</strong> the scope (general) and the approach (build our own, small). <strong style="color:#fbbf24">Working assumption:</strong> diffusion, the Decision 1 lean. Two things speak for it. The finest reference has roughly 300 art-pixels per side, so drawing a picture that fine pixel by pixel means on the order of 90,000 predictions, one after another. At the 30 predictions per second assumed in <a href="#demo-ar" style="color:#fbbf24;text-decoration:none">[demo]</a>, that is 50 minutes for one picture. The tools we want (img2img, LoRA, ControlNet) also all assume a diffusion backbone. If the measurements ever favour autoregression, the decision gets revisited. <strong style="color:#fb7185">Open:</strong> where the picture gets its size. That last decision splits into the two routes below, and Chapter 3 exists to decide between them.</div>
       </div>
@@ -910,7 +1179,7 @@
     <div style="max-width:1200px;margin:0 auto">
       <div style="font-family:'Space Mono',monospace;font-size:12px;color:#9093aa;letter-spacing:0.16em;text-transform:uppercase;margin-bottom:8px">The decision this chapter and the next revolve around</div>
       <h2 style="font-family:'VT323',monospace;font-size:48px;color:#d0d2e0;margin:0 0 8px">THE TWO OPEN ROUTES</h2>
-      <p style="color:#9093aa;margin:0 0 28px;font-size:14px;max-width:840px;line-height:1.8">Both routes end at the same deliverable: a tiny model whose output holds up at the sizes people use. They differ in <strong style="color:#d0d2e0">where the model does its work</strong> and <strong style="color:#d0d2e0">where the picture gets its size</strong>. Neither is chosen. Each gets a fair hearing in this chapter and a measured verdict in Chapter 3.</p>
+      <p style="color:#9093aa;margin:0 0 28px;font-size:14px;line-height:1.8">Both routes end at the same deliverable: a tiny model whose output holds up at the sizes people use. They differ in <strong style="color:#d0d2e0">where the model does its work</strong> and <strong style="color:#d0d2e0">where the picture gets its size</strong>. Neither is chosen. Each gets a fair hearing in this chapter and a measured verdict in Chapter 3.</p>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;margin-bottom:16px">
         <div style="background:#12131e;border:1px solid #252840;border-top:3px solid #a78bfa;padding:24px">
           <div style="font-family:'Space Mono',monospace;font-size:10px;color:#a78bfa;text-transform:uppercase;letter-spacing:0.12em;margin-bottom:4px">The Latent Route</div>
@@ -952,7 +1221,7 @@
     <div style="max-width:1200px;margin:0 auto">
       <div style="font-family:'Space Mono',monospace;font-size:12px;color:#9093aa;letter-spacing:0.16em;text-transform:uppercase;margin-bottom:8px">Grounding the target</div>
       <h2 style="font-family:'VT323',monospace;font-size:48px;color:#d0d2e0;margin:0 0 8px">HOW SMALL IS PLAUSIBLE</h2>
-      <p style="color:#9093aa;margin:0 0 24px;font-size:14px;max-width:840px;line-height:1.8">Both routes have to end in a small model. With the scope fixed as general, smallness has to come from two places: fewer parameters, and less work per image. These existing models show how far compression and distillation already reach.</p>
+      <p style="color:#9093aa;margin:0 0 24px;font-size:14px;line-height:1.8">Both routes have to end in a small model. With the scope fixed as general, smallness has to come from two places: fewer parameters, and less work per image. These existing models show how far compression and distillation already reach.</p>
       <div style="background:#12131e;border:1px solid #252840;padding:24px">
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px;margin-bottom:16px">
           <div style="background:#1d1f2c;padding:14px">
@@ -985,7 +1254,7 @@
     <div style="max-width:1200px;margin:0 auto">
       <div style="font-family:'Space Mono',monospace;font-size:12px;color:#9093aa;letter-spacing:0.16em;text-transform:uppercase;margin-bottom:8px">The approach</div>
       <h2 style="font-family:'VT323',monospace;font-size:48px;color:#d0d2e0;margin:0 0 8px">BUILD OUR OWN, SMALL</h2>
-      <p style="color:#9093aa;margin:0 0 24px;font-size:14px;max-width:840px;line-height:1.8">We build a custom model rather than fine-tuning an existing one. Fine-tunes such as Pixel Perfect (and the weaker PixMania) already exist, and each one is the same size as the model it started from, so they add quality but no smallness. Pixel Perfect is the quality bar our output is compared with. The model we build is a custom tiny backbone. On the latent route it is paired with a pixel-native VAE, sketched below; on the pixel route it draws the pixels itself.</p>
+      <p style="color:#9093aa;margin:0 0 24px;font-size:14px;line-height:1.8">We build a custom model rather than fine-tuning an existing one. Fine-tunes such as Pixel Perfect (and the weaker PixMania) already exist, and each one is the same size as the model it started from, so they add quality but no smallness. Pixel Perfect is the quality bar our output is compared with. The model we build is a custom tiny backbone. On the latent route it is paired with a pixel-native VAE, sketched below; on the pixel route it draws the pixels itself.</p>
 
       <div style="background:#12131e;border:1px solid #252840;border-top:3px solid #a78bfa;padding:28px;margin-bottom:16px">
         <div style="font-family:'VT323',monospace;font-size:30px;color:#a78bfa;line-height:1;margin-bottom:4px">CUSTOM BACKBONE + PIXEL-NATIVE VAE</div>
@@ -1024,7 +1293,7 @@
     <div style="max-width:1200px;margin:0 auto">
       <div style="font-family:'Space Mono',monospace;font-size:12px;color:#9093aa;letter-spacing:0.16em;text-transform:uppercase;margin-bottom:8px">The idea everything hangs on</div>
       <h2 style="font-family:'VT323',monospace;font-size:48px;color:#d0d2e0;margin:0 0 8px">WHERE SMALLNESS COMES FROM</h2>
-      <p style="color:#9093aa;margin:0 0 28px;font-size:14px;max-width:840px;line-height:1.8">A diffusion model builds a picture in two stages, and the two stages have different jobs. The first works on a small, compressed version of the image. The second expands that into the final pixels.</p>
+      <p style="color:#9093aa;margin:0 0 28px;font-size:14px;line-height:1.8">A diffusion model builds a picture in two stages, and the two stages have different jobs. The first works on a small, compressed version of the image. The second expands that into the final pixels.</p>
       <div style="background:#12131e;border:1px solid #252840;padding:28px;margin-bottom:16px">
         <div style="display:flex;align-items:stretch;gap:0;overflow-x:auto;padding-bottom:6px">
           <div style="flex-shrink:0;min-width:110px;text-align:center;display:flex;flex-direction:column;justify-content:center">
@@ -1065,7 +1334,7 @@
     <div style="max-width:1200px;margin:0 auto">
       <div style="font-family:'Space Mono',monospace;font-size:12px;color:#9093aa;letter-spacing:0.16em;text-transform:uppercase;margin-bottom:8px">Evidence · we measured them</div>
       <h2 style="font-family:'VT323',monospace;font-size:48px;color:#d0d2e0;margin:0 0 8px">HOW MUCH IS REALLY THERE</h2>
-      <p style="color:#9093aa;margin:0 0 24px;font-size:14px;max-width:840px;line-height:1.8">The reference files are large (832 to 1824px on a side), but many of those pixels repeat their neighbours. In pixel art each visible art-pixel is usually painted as a solid block several file-pixels across, so the same colour simply repeats inside that block. The number that matters is the <strong style="color:#d0d2e0">effective grid</strong>: how many genuinely distinct art-pixels span the image once those repeats are ignored. We estimated it for each reference, then checked whether a true grid is there at all.</p>
+      <p style="color:#9093aa;margin:0 0 24px;font-size:14px;line-height:1.8">The reference files are large (832 to 1824px on a side), but many of those pixels repeat their neighbours. In pixel art each visible art-pixel is usually painted as a solid block several file-pixels across, so the same colour simply repeats inside that block. The number that matters is the <strong style="color:#d0d2e0">effective grid</strong>: how many genuinely distinct art-pixels span the image once those repeats are ignored. We estimated it for each reference, then checked whether a true grid is there at all.</p>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px;margin-bottom:16px">
         <div>
           <div data-by="AiliotAlderson · Pixel Perfect · Civitai" style="border:1px solid #252840;aspect-ratio:2/3;overflow:hidden;background:#0b0c14"><img src="assets/ref-boy.jpeg" alt="reference" style="width:100%;height:100%;object-fit:cover;image-rendering:pixelated;display:block"></div>
@@ -1100,13 +1369,15 @@
       <div data-demo="grid" style="background:#12131e;border:1px solid #fbbf2440;border-left:3px solid #fbbf24;padding:24px;margin-top:14px">
         <div style="font-family:'Space Mono',monospace;font-size:10px;color:#fbbf24;text-transform:uppercase;letter-spacing:0.14em;margin-bottom:4px">Try it · run the measurement</div>
         <div style="font-family:'VT323',monospace;font-size:26px;color:#d0d2e0;margin-bottom:6px">THE MEASUREMENT, LIVE</div>
-        <div style="font-size:13px;color:#9093aa;line-height:1.7;max-width:820px;margin-bottom:14px">Two measurements run here, in the page, on the actual files. The upper chart is the edge-repeat estimate: each bar scores how cleanly the image's edges repeat at a candidate block size, the tallest bar is the strongest candidate, and file width divided by that size gives the rough art-pixel count. The lower chart is the sliding-grid check: how many decibels the fit moves when a grid of that block size slides across the picture. The elf is the control, a picture drawn on exact 8px blocks. It shows what a true grid looks like in both charts, and the four references can be read against it.</div>
-        <div data-eg-btns style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap">
+        <div style="font-size:13px;color:#9093aa;line-height:1.7;margin-bottom:14px">Two measurements run here, in the page, on the actual files. The upper chart is the edge-repeat estimate: each bar scores how cleanly the image's edges repeat at a candidate block size, the tallest bar is the strongest candidate, and file width divided by that size gives the rough art-pixel count. The lower chart is the sliding-grid check: how many decibels the fit moves when a grid of that block size slides across the picture. The elf is the control, a picture drawn on exact 8px blocks. It shows what a true grid looks like in both charts, and the four references can be read against it.</div>
+        <div class="px-hold">
+        <div data-eg-btns style="display:flex;gap:8px;flex-wrap:wrap">
           <button data-eg="boy" style="font-family:'Space Mono',monospace;font-size:11px;color:#fbbf24;background:transparent;border:1px solid #fbbf2455;padding:8px 16px;cursor:pointer;letter-spacing:0.08em">BOY</button>
           <button data-eg="katana" style="font-family:'Space Mono',monospace;font-size:11px;color:#fbbf24;background:transparent;border:1px solid #fbbf2455;padding:8px 16px;cursor:pointer;letter-spacing:0.08em">KATANA</button>
           <button data-eg="catgirl" style="font-family:'Space Mono',monospace;font-size:11px;color:#fbbf24;background:transparent;border:1px solid #fbbf2455;padding:8px 16px;cursor:pointer;letter-spacing:0.08em">CATGIRL</button>
           <button data-eg="deer" style="font-family:'Space Mono',monospace;font-size:11px;color:#fbbf24;background:transparent;border:1px solid #fbbf2455;padding:8px 16px;cursor:pointer;letter-spacing:0.08em">DEER</button>
           <button data-eg="elf" style="font-family:'Space Mono',monospace;font-size:11px;color:#fbbf24;background:transparent;border:1px solid #fbbf2455;padding:8px 16px;cursor:pointer;letter-spacing:0.08em">ELF · TRUE GRID</button>
+        </div>
         </div>
         <div style="display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start">
           <canvas data-eg-canvas width="560" height="360" style="width:100%;max-width:560px;height:auto;background:#0b0c14;border:1px solid #303353"></canvas>
@@ -1122,7 +1393,7 @@
     <div style="max-width:1200px;margin:0 auto">
       <div style="font-family:'Space Mono',monospace;font-size:12px;color:#9093aa;letter-spacing:0.16em;text-transform:uppercase;margin-bottom:8px">The centrepiece</div>
       <h2 style="font-family:'VT323',monospace;font-size:48px;color:#d0d2e0;margin:0 0 8px">THE COMPRESSION LADDER</h2>
-      <p style="color:#9093aa;margin:0 0 16px;font-size:14px;max-width:840px;line-height:1.8">On the latent route, with output fixed at full size, the main lever on the work per image is how hard the VAE compresses. A VAE's <strong style="color:#d0d2e0">compression ratio</strong> is how many image pixels each <strong style="color:#d0d2e0">latent cell</strong> covers along one side, where a latent cell is one position in the small grid the model works on. At 8× a cell covers a block of 8 by 8, or 64 pixels. A higher ratio means a smaller latent grid for the same picture, and so a faster model that needs less memory. The question is how far the ratio can go before the references' detail starts to break. Matching the references is the fixed bar, and compression climbs as high as that bar allows; Chapter 3 measures how high that is.</p>
+      <p style="color:#9093aa;margin:0 0 16px;font-size:14px;line-height:1.8">On the latent route, with output fixed at full size, the main lever on the work per image is how hard the VAE compresses. A VAE's <strong style="color:#d0d2e0">compression ratio</strong> is how many image pixels each <strong style="color:#d0d2e0">latent cell</strong> covers along one side, where a latent cell is one position in the small grid the model works on. At 8× a cell covers a block of 8 by 8, or 64 pixels. A higher ratio means a smaller latent grid for the same picture, and so a faster model that needs less memory. The question is how far the ratio can go before the references' detail starts to break. Matching the references is the fixed bar, and compression climbs as high as that bar allows; Chapter 3 measures how high that is.</p>
       <div style="font-family:'Space Mono',monospace;font-size:11px;color:#9093aa;margin-bottom:10px">All three columns below produce the same 1024px picture. Only the latent the model works in changes.</div>
       <div style="background:#12131e;border:1px solid #252840;overflow-x:auto;margin-bottom:16px">
         <div style="display:grid;min-width:500px;grid-template-columns:160px 1fr 1fr 1fr">
@@ -1147,18 +1418,20 @@
           <div style="padding:14px 16px;border-left:1px solid #1a1c28;text-align:center;font-size:11px;color:#d0d2e0;line-height:1.5;background:#0f1f1955">Pushes the floor. Detail survival must be verified (Ch3).</div>
         </div>
       </div>
-      <div style="margin:-4px 0 16px;font-size:12px;color:#9093aa;line-height:1.7;max-width:840px">The work row is calculated for a DiT 512 numbers wide that reads one cell at a time. Counting cells alone gives 16× and 4×. The rest is attention: every cell is compared with every other, so its cost grows with the square of the count and takes over on large grids.</div>
+      <div style="margin:-4px 0 16px;font-size:12px;color:#9093aa;line-height:1.7">The work row is calculated for a DiT 512 numbers wide that reads one cell at a time. Counting cells alone gives 16× and 4×. The rest is attention: every cell is compared with every other, so its cost grows with the square of the count and takes over on large grids.</div>
       <!-- DEMO · SQUEEZE THE LATENT -->
       <div data-demo="vae" style="background:#12131e;border:1px solid #fbbf2440;border-left:3px solid #fbbf24;padding:24px;margin-bottom:14px">
         <div style="font-family:'Space Mono',monospace;font-size:10px;color:#fbbf24;text-transform:uppercase;letter-spacing:0.14em;margin-bottom:4px">Try it · squeeze the latent</div>
         <div style="font-family:'VT323',monospace;font-size:26px;color:#d0d2e0;margin-bottom:6px">WHAT EACH RUNG PUTS AT RISK</div>
-        <div style="font-size:13px;color:#9093aa;line-height:1.7;max-width:820px;margin-bottom:14px">The crop below is from the busiest reference, the ornate scene with roughly 312 art-pixels across. Each button squeezes it through that rung's latent (sized for a 1024px picture) by averaging the pixels each latent cell covers, then paints it back out. The deer's blocks are about 4px, so the 4× rung keeps about one latent cell per art-pixel and little can be lost. That makes it the break-even floor and too expensive to be a candidate. Every rung above it trades detail for cost, and how far up the ladder the references' quality survives is exactly what Chapter 3 measures.</div>
-        <div data-vae-btns style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap">
+        <div style="font-size:13px;color:#9093aa;line-height:1.7;margin-bottom:14px">The crop below is from the busiest reference, the ornate scene with roughly 312 art-pixels across. Each button squeezes it through that rung's latent (sized for a 1024px picture) by averaging the pixels each latent cell covers, then paints it back out. The deer's blocks are about 4px, so the 4× rung keeps about one latent cell per art-pixel and little can be lost. That makes it the break-even floor and too expensive to be a candidate. Every rung above it trades detail for cost, and how far up the ladder the references' quality survives is exactly what Chapter 3 measures.</div>
+        <div class="px-hold">
+        <div data-vae-btns style="display:flex;gap:8px;flex-wrap:wrap">
           <button data-r="4" style="font-family:'Space Mono',monospace;font-size:11px;color:#fbbf24;background:transparent;border:1px solid #fbbf2455;padding:8px 16px;cursor:pointer;letter-spacing:0.08em">4×</button>
           <button data-r="8" style="font-family:'Space Mono',monospace;font-size:11px;color:#fbbf24;background:transparent;border:1px solid #fbbf2455;padding:8px 16px;cursor:pointer;letter-spacing:0.08em">8×</button>
           <button data-r="16" style="font-family:'Space Mono',monospace;font-size:11px;color:#fbbf24;background:transparent;border:1px solid #fbbf2455;padding:8px 16px;cursor:pointer;letter-spacing:0.08em">16×</button>
           <button data-r="32" style="font-family:'Space Mono',monospace;font-size:11px;color:#fbbf24;background:transparent;border:1px solid #fbbf2455;padding:8px 16px;cursor:pointer;letter-spacing:0.08em">32×</button>
           <button data-r="64" style="font-family:'Space Mono',monospace;font-size:11px;color:#fbbf24;background:transparent;border:1px solid #fbbf2455;padding:8px 16px;cursor:pointer;letter-spacing:0.08em">64×</button>
+        </div>
         </div>
         <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:12px">
           <div>
@@ -1185,7 +1458,7 @@
     <div style="max-width:1200px;margin:0 auto">
       <div style="font-family:'Space Mono',monospace;font-size:12px;color:#9093aa;letter-spacing:0.16em;text-transform:uppercase;margin-bottom:8px">Two tempting wrong turns</div>
       <h2 style="font-family:'VT323',monospace;font-size:48px;color:#d0d2e0;margin:0 0 12px">WHAT WE ARE <em>NOT</em> DOING</h2>
-      <p style="color:#9093aa;margin:0 0 24px;font-size:14px;max-width:820px;line-height:1.8">Both routes aim at the same target, so it is worth naming the shortcuts we are deliberately refusing. Each of these would make the model <em>look</em> finished while quietly failing the thing that matters: full-size, genuinely crisp output.</p>
+      <p style="color:#9093aa;margin:0 0 24px;font-size:14px;line-height:1.8">Both routes aim at the same target, so it is worth naming the shortcuts we are deliberately refusing. Each of these would make the model <em>look</em> finished while quietly failing the thing that matters: full-size, genuinely crisp output.</p>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;margin-bottom:16px">
         <div style="background:#12131e;border:1px solid #3d1f1f;border-top:3px solid #fb7185;padding:22px">
           <div style="font-family:'VT323',monospace;font-size:24px;color:#fb7185;margin-bottom:8px">× SHIP SMALL AND CALL IT DONE</div>
@@ -1222,7 +1495,7 @@
       <!-- sub-pipeline flow -->
       <div style="background:#12131e;border:1px solid #252840;padding:24px;margin-bottom:16px">
         <div style="font-family:'Space Mono',monospace;font-size:10px;color:#8286a3;text-transform:uppercase;letter-spacing:0.12em;margin-bottom:18px">The bootstrap-and-clean loop · 8 stages</div>
-        <div style="display:flex;align-items:stretch;gap:0;overflow:auto;padding-bottom:6px">
+        <div class="px-stages" style="display:flex;align-items:stretch;gap:0;overflow:auto;padding-bottom:6px">
           <div style="flex-shrink:0;width:128px;background:#1d1f2c;border:1px solid #303353;padding:12px;display:flex;flex-direction:column"><div style="font-family:'VT323',monospace;font-size:18px;color:#60a5fa">1 · SOURCES</div><div style="font-size:10px;color:#9093aa;margin-top:4px;line-height:1.5">Art with checked terms, plus a prompt bank for the gaps</div></div>
           <div style="flex-shrink:0;display:flex;align-items:center;color:#8286a3;padding:0 4px;font-size:14px">→</div>
           <div style="flex-shrink:0;width:128px;background:#1d1f2c;border:1px solid #303353;padding:12px;display:flex;flex-direction:column"><div style="font-family:'VT323',monospace;font-size:18px;color:#f472b6">2 · REDRAW</div><div style="font-size:10px;color:#9093aa;margin-top:4px;line-height:1.5">Converter redraws the art, teacher draws the gaps</div></div>
@@ -1246,21 +1519,25 @@
       <div id="demo-clean" data-demo="clean" style="background:#12131e;border:1px solid #fbbf2440;border-left:3px solid #fbbf24;padding:24px;margin-bottom:16px">
         <div style="font-family:'Space Mono',monospace;font-size:10px;color:#fbbf24;text-transform:uppercase;letter-spacing:0.14em;margin-bottom:4px">Try it · stages 3 and 4, live</div>
         <div style="font-family:'VT323',monospace;font-size:26px;color:#d0d2e0;margin-bottom:14px">GRID-SNAP, THEN QUANTISE</div>
-        <div style="font-size:12px;color:#9093aa;line-height:1.7;max-width:820px;margin-bottom:16px">The first button shows what an image model hands over: the art is there, but the pixels follow no exact grid. The second lays a grid over the picture and keeps one colour per cell, picked from the colours already in it, so no blends are invented. The third forces every colour onto a fixed palette, computed by clustering the image's own colours. Both steps are cheap, deterministic code, and together they turn "pixel-ish" into pixel art.</div>
-        <div style="display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start">
-          <div data-by="mommymia · Pixel Perfect · Civitai" style="width:512px;max-width:100%;flex-shrink:0"><canvas data-cl-canvas width="512" height="748" style="width:512px;max-width:100%;height:auto;image-rendering:pixelated;border:1px solid #303353;background:#0b0c14;cursor:crosshair"></canvas></div>
-          <div style="flex:1;min-width:min(100%,280px);display:flex;flex-direction:column;gap:12px">
-            <div style="display:flex;gap:8px;flex-wrap:wrap" data-cl-stages>
+        <div style="font-size:12px;color:#9093aa;line-height:1.7;margin-bottom:16px">The first button shows what an image model hands over: the art is there, but the pixels follow no exact grid. The second lays a grid over the picture and keeps one colour per cell, picked from the colours already in it, so no blends are invented. The third forces every colour onto a fixed palette, computed by clustering the image's own colours. Both steps are cheap, deterministic code, and together they turn "pixel-ish" into pixel art.</div>
+        <div class="px-hold">
+          <div style="display:flex;gap:8px 8px;flex-wrap:wrap;align-items:center">
+            <div style="display:contents" data-cl-stages>
               <button data-stage="1" style="font-family:'Space Mono',monospace;font-size:10px;color:#fbbf24;background:transparent;border:1px solid #fbbf2455;padding:8px 12px;cursor:pointer;letter-spacing:0.06em">1 · RAW OUTPUT</button>
               <button data-stage="2" style="font-family:'Space Mono',monospace;font-size:10px;color:#fbbf24;background:transparent;border:1px solid #fbbf2455;padding:8px 12px;cursor:pointer;letter-spacing:0.06em">2 · GRID-SNAPPED</button>
               <button data-stage="3" style="font-family:'Space Mono',monospace;font-size:10px;color:#fbbf24;background:transparent;border:1px solid #fbbf2455;padding:8px 12px;cursor:pointer;letter-spacing:0.06em">3 · + PALETTE</button>
             </div>
-            <div data-cl-palrow style="opacity:0.35;transition:opacity 0.2s">
-              <div style="display:flex;justify-content:space-between;font-family:'Space Mono',monospace;font-size:9px;color:#8286a3;margin-bottom:4px;max-width:300px"><span>8 COLOURS</span><span>256 COLOURS</span></div>
-              <input data-cl-pal type="range" min="0" max="5" step="1" style="width:100%;max-width:300px;accent-color:#fbbf24">
+            <div data-cl-palrow style="flex:1 1 120px;max-width:300px;opacity:0.35;transition:opacity 0.2s">
+              <div style="display:flex;justify-content:space-between;font-family:'Space Mono',monospace;font-size:9px;color:#8286a3;margin-bottom:4px;"><span>8</span><span>256 COLOURS</span></div>
+              <input data-cl-pal type="range" min="0" max="5" step="1" style="width:100%;accent-color:#fbbf24">
             </div>
+          </div>
+        </div>
+        <div style="display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start">
+          <div data-by="mommymia · Pixel Perfect · Civitai" style="width:512px;max-width:100%;flex-shrink:0"><canvas data-cl-canvas width="512" height="748" style="width:512px;max-width:100%;height:auto;image-rendering:pixelated;border:1px solid #303353;background:#0b0c14;cursor:crosshair"></canvas></div>
+          <div style="flex:1;min-width:min(100%,280px);display:flex;flex-direction:column;gap:12px">
             <div data-cl-lab style="font-family:'Space Mono',monospace;font-size:12px;color:#d0d2e0"></div>
-            <div class="px-sooner"><canvas data-cl-zoom width="480" height="480" style="width:240px;height:240px;max-width:100%;display:block;border:1px solid #fbbf24;background:#0b0c14"></canvas><div style="font-family:'Space Mono',monospace;font-size:10px;color:#9093aa;margin-top:6px">CLOSE-UP OF THE AMBER SQUARE · IT FOLLOWS THE POINTER OR A TAP</div></div>
+            <div class="px-sooner"><canvas data-cl-zoom width="480" height="480" style="width:240px;height:240px;max-width:100%;display:block;border:1px solid #fbbf24;background:#0b0c14"></canvas><div style="font-family:'Space Mono',monospace;font-size:10px;color:#9093aa;margin-top:6px">CLOSE-UP OF THE AMBER SQUARE · <span data-cl-free>A CLICK OR TAP KEEPS IT THERE</span><span data-cl-kept style="display:none">CLICK AGAIN TO LET GO</span></div></div>
             <table class="px-tight" style="width:100%;max-width:520px;border-collapse:collapse;font-family:'Space Mono',monospace;font-size:11px;line-height:1.4">
               <thead>
                 <tr><th style="text-align:left;font-weight:400;font-size:9px;color:#8286a3;text-transform:uppercase;letter-spacing:0.08em;padding:0 12px 6px 0;vertical-align:bottom">Version</th><th style="text-align:right;font-weight:400;font-size:9px;color:#8286a3;text-transform:uppercase;letter-spacing:0.08em;padding:0 12px 6px 0;vertical-align:bottom">Pixels</th><th style="text-align:right;font-weight:400;font-size:9px;color:#8286a3;text-transform:uppercase;letter-spacing:0.08em;padding:0 12px 6px 0;vertical-align:bottom">Colours</th><th style="text-align:right;font-weight:400;font-size:9px;color:#8286a3;text-transform:uppercase;letter-spacing:0.08em;padding:0 0 6px 0;vertical-align:bottom">Uncompressed size</th></tr>
@@ -1306,7 +1583,7 @@
       <div data-demo="dither" style="background:#12131e;border:1px solid #fbbf2440;border-left:3px solid #fbbf24;padding:24px;margin-bottom:16px">
         <div style="font-family:'Space Mono',monospace;font-size:10px;color:#fbbf24;text-transform:uppercase;letter-spacing:0.14em;margin-bottom:4px">Try it · what dithering actually is</div>
         <div style="font-family:'VT323',monospace;font-size:26px;color:#d0d2e0;margin-bottom:14px">TWO COLOURS PRETENDING TO BE MANY</div>
-        <div style="font-size:12px;color:#9093aa;line-height:1.7;max-width:820px;margin-bottom:16px">Dithering sets two colours side by side in a fine weave. When the pixels are small enough the eye mixes them, and the weave reads as shades between the two colours. This is why the references look rich on a controlled palette: dithering trades pattern for colour. The slider shrinks the pixels of the weave. The bar under it is the same blend with a colour of its own for every shade, which takes hundreds of colours.</div>
+        <div style="font-size:12px;color:#9093aa;line-height:1.7;margin-bottom:16px">Dithering sets two colours side by side in a fine weave. When the pixels are small enough the eye mixes them, and the weave reads as shades between the two colours. This is why the references look rich on a controlled palette: dithering trades pattern for colour. The slider shrinks the pixels of the weave. The bar under it is the same blend with a colour of its own for every shade, which takes hundreds of colours.</div>
         <div style="max-width:560px;margin-bottom:16px">
           <div style="display:flex;justify-content:space-between;font-family:'Space Mono',monospace;font-size:10px;color:#9093aa;margin-bottom:4px"><span>LARGE PIXELS</span><span>SMALL PIXELS</span></div>
           <input data-di-size type="range" min="0" max="7" step="1" aria-label="pixel size" style="width:100%;accent-color:#fbbf24;margin:0 0 14px">
@@ -1316,7 +1593,7 @@
           <div data-di-truelab style="font-family:'Space Mono',monospace;font-size:11px;color:#d0d2e0;margin-bottom:6px">the same blend without dithering</div>
           <canvas data-di-true width="560" height="120" style="width:100%;height:120px;display:block;background:#0b0c14"></canvas>
         </div>
-        <div style="font-size:12px;color:#9093aa;line-height:1.7;max-width:820px;margin-bottom:10px">The weave is the structure most easily destroyed by careless processing. A smoothing downscale, a photo upscaler, or an over-aggressive palette cut all erase the weave first, which is what the accept thresholds above have to protect.</div>
+        <div style="font-size:12px;color:#9093aa;line-height:1.7;margin-bottom:10px">The weave is the structure most easily destroyed by careless processing. A smoothing downscale, a photo upscaler, or an over-aggressive palette cut all erase the weave first, which is what the accept thresholds above have to protect.</div>
         <div style="font-size:11px;color:#8286a3;font-style:italic;line-height:1.6">Rendered live with an ordered (Bayer) threshold matrix, the classic pixel-art technique; error-diffusion (Floyd-Steinberg) is the scattered cousin.</div>
       </div>
 
@@ -1333,7 +1610,7 @@
     <div style="max-width:1200px;margin:0 auto">
       <div style="font-family:'Space Mono',monospace;font-size:12px;color:#9093aa;letter-spacing:0.16em;text-transform:uppercase;margin-bottom:8px">From here → specific</div>
       <h2 style="font-family:'VT323',monospace;font-size:48px;color:#d0d2e0;margin:0 0 12px">THE SEQUENCED PLAN</h2>
-      <p style="color:#9093aa;margin:0 0 28px;font-size:14px;max-width:820px;line-height:1.8">Rather than bet everything on one long build, the plan runs two arms at once: a fast fine-tune that yields something usable in days, and the real ground-up build behind it. Here is what each arm does, and in what order.</p>
+      <p style="color:#9093aa;margin:0 0 28px;font-size:14px;line-height:1.8">Rather than bet everything on one long build, the plan runs two arms at once: a fast fine-tune that yields something usable in days, and the real ground-up build behind it. Here is what each arm does, and in what order.</p>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px">
         <div data-path="A" style="background:#12131e;border:1px solid #252840;padding:22px;border-left:3px solid #60a5fa">
           <div style="font-family:'Space Mono',monospace;font-size:11px;color:#60a5fa;margin-bottom:8px">THE FINETUNE V0 ARM, run now, in parallel</div>
@@ -1357,8 +1634,8 @@
     <div style="position:relative;max-width:1200px;margin:0 auto">
       <div style="display:inline-block;font-family:'Space Mono',monospace;font-size:11px;color:#0b0c14;background:#22d3ee;padding:5px 12px;letter-spacing:0.14em;text-transform:uppercase;margin-bottom:24px">Chapter 03 · Validate, replace the estimates with numbers</div>
       <h2 style="font-family:'VT323',monospace;font-size:clamp(56px,8vw,96px);line-height:0.92;margin:0 0 24px;color:#d0d2e0">MEASURE,<br>DON'T GUESS</h2>
-      <p style="max-width:720px;font-size:16px;color:#9093aa;margin:0 0 20px;line-height:1.8">Every cost number so far, the relative-cost column in Chapter 2's ladder, is reasoned from latent-token maths, not measured. This chapter is the runnable study that replaces them: at a fixed <strong style="color:#d0d2e0">1024px output</strong>, how hard can a pixel-native VAE compress before the references' detail breaks, and how much speed and memory does each step of compression actually buy? It is profiled at the aspect ratios and batch sizes people actually use. The same study arbitrates the two open routes: the harness's native-versus-upscale conditions rehearse the pixel route against the latent route on identical prompts and seeds, with stand-in components today and the real ones once they are trained.</p>
-      <div style="background:#12131e;border:1px solid #22d3ee;border-left:3px solid #22d3ee;padding:16px 20px;max-width:720px">
+      <p style="font-size:16px;color:#9093aa;margin:0 0 20px;line-height:1.8">Every cost number so far, the relative-cost column in Chapter 2's ladder, is reasoned from latent-token maths, not measured. This chapter is the runnable study that replaces them: at a fixed <strong style="color:#d0d2e0">1024px output</strong>, how hard can a pixel-native VAE compress before the references' detail breaks, and how much speed and memory does each step of compression actually buy? It is profiled at the aspect ratios and batch sizes people actually use. The same study arbitrates the two open routes: the harness's native-versus-upscale conditions rehearse the pixel route against the latent route on identical prompts and seeds, with stand-in components today and the real ones once they are trained.</p>
+      <div style="background:#12131e;border:1px solid #22d3ee;border-left:3px solid #22d3ee;padding:16px 20px">
         <div style="font-family:'Space Mono',monospace;font-size:10px;color:#22d3ee;text-transform:uppercase;letter-spacing:0.12em;margin-bottom:6px">The question, in one line</div>
         <div style="font-size:14px;color:#d0d2e0;line-height:1.7">At 1024px output, what is the <strong style="color:#fff">most aggressive VAE compression ratio</strong> that still reconstructs the references' detail, and <strong style="color:#fff">how much time and VRAM</strong> does each step of compression save?</div>
       </div>
@@ -1373,8 +1650,8 @@
           <div style="font-family:'Space Mono',monospace;font-size:10px;color:#0b0c14;background:#fb923c;padding:4px 10px;letter-spacing:0.14em;text-transform:uppercase">Field note · first look</div>
           <div style="font-family:'Space Mono',monospace;font-size:11px;color:#8286a3">2026-06-26 · a handful of by-eye tests, not yet the scored pass below</div>
         </div>
-        <div style="font-size:14px;color:#d0d2e0;line-height:1.75;max-width:820px">First real images are in, and the early read supports keeping the output large. A <strong style="color:#fff">256px deliverable looks insufficient</strong>: visibly soft and detail-starved. Pushing it back up with a generic upscaler does not rescue it: <strong style="color:#fb923c">fine features smudge rather than sharpen</strong>, because photo upscalers smooth exactly the edges pixel art needs kept. Both point the same way: the finished picture has to be large, and a generic upscaler is no way to make it large. Either route can answer that: the latent route decodes at full size, and the pixel route grows its picture with an upscaler trained on pixel art, which was not part of this look and is still untested. <span style="color:#9093aa">Caveat: this is a few images by eye, exactly the kind of impression the scored pass below exists to replace.</span></div>
-        <div style="margin-top:14px;font-size:12px;color:#9093aa;line-height:1.7;max-width:820px;border-top:1px solid #2a2030;padding-top:12px">Open question for the scored pass: how much fine detail a pixel-native VAE keeps as its compression ratio climbs, and the ratio at which that detail finally breaks.</div>
+        <div style="font-size:14px;color:#d0d2e0;line-height:1.75">First real images are in, and the early read supports keeping the output large. A <strong style="color:#fff">256px deliverable looks insufficient</strong>: visibly soft and detail-starved. Pushing it back up with a generic upscaler does not rescue it: <strong style="color:#fb923c">fine features smudge rather than sharpen</strong>, because photo upscalers smooth exactly the edges pixel art needs kept. Both point the same way: the finished picture has to be large, and a generic upscaler is no way to make it large. Either route can answer that: the latent route decodes at full size, and the pixel route grows its picture with an upscaler trained on pixel art, which was not part of this look and is still untested. <span style="color:#9093aa">Caveat: this is a few images by eye, exactly the kind of impression the scored pass below exists to replace.</span></div>
+        <div style="margin-top:14px;font-size:12px;color:#9093aa;line-height:1.7;border-top:1px solid #2a2030;padding-top:12px">Open question for the scored pass: how much fine detail a pixel-native VAE keeps as its compression ratio climbs, and the ratio at which that detail finally breaks.</div>
       </div>
     </div>
   </div>
@@ -1384,7 +1661,7 @@
     <div style="max-width:1200px;margin:0 auto">
       <div style="font-family:'Space Mono',monospace;font-size:12px;color:#9093aa;letter-spacing:0.16em;text-transform:uppercase;margin-bottom:8px">From estimate to measured · the experiment that settles it</div>
       <h2 style="font-family:'VT323',monospace;font-size:48px;color:#d0d2e0;margin:0 0 8px">THE COMPRESSION TEST</h2>
-      <p style="color:#9093aa;margin:0 0 24px;font-size:13px;max-width:840px;line-height:1.7">Pre-register the hypotheses and the decision rule, hold everything but the VAE compression ratio constant at 1024px output, then measure two things at each ratio: how much of the references' detail survives, and what the ratio costs in time and memory.</p>
+      <p style="color:#9093aa;margin:0 0 24px;font-size:13px;line-height:1.7">Pre-register the hypotheses and the decision rule, hold everything but the VAE compression ratio constant at 1024px output, then measure two things at each ratio: how much of the references' detail survives, and what the ratio costs in time and memory.</p>
 
       <!-- HYPOTHESES -->
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;margin-bottom:16px">
@@ -1517,7 +1794,7 @@
     <div style="max-width:1200px;margin:0 auto">
       <div style="font-family:'Space Mono',monospace;font-size:12px;color:#9093aa;letter-spacing:0.16em;text-transform:uppercase;margin-bottom:8px">The profiling harness · already built</div>
       <h2 style="font-family:'VT323',monospace;font-size:48px;color:#d0d2e0;margin:0 0 8px">THE BENCHMARK ENGINE</h2>
-      <p style="color:#9093aa;margin:0 0 24px;font-size:13px;max-width:760px;line-height:1.7">The Speed and Memory rows above are measured with a profiling harness that is already built. A zero-dependency Python script drives <strong style="color:#d0d2e0">ComfyUI over its HTTP + WebSocket API</strong> and turns the whole matrix into raw CSVs <em>and</em> a self-contained HTML report. It covers the timing pass; the four quality axes run as a separate pass on the same seeds. Three honest limits. The upscaler in its upscale arm is an ESRGAN-type stand-in, present for timing only (Chapter 2 rules generic SR out of the shipped pipeline). Until our own VAE rungs and pixel-SR load as ComfyUI nodes, the harness maps cost scaling with stand-in checkpoints rather than testing anything we ship. And ComfyUI skips any step whose inputs have not changed, so repeated runs must change the seed each time; that setting exists in the script and is off by default. The cold/warm discipline, the sweep, and the CSV format carry over unchanged when the real components arrive.</p>
+      <p style="color:#9093aa;margin:0 0 24px;font-size:13px;line-height:1.7">The Speed and Memory rows above are measured with a profiling harness that is already built. A zero-dependency Python script drives <strong style="color:#d0d2e0">ComfyUI over its HTTP + WebSocket API</strong> and turns the whole matrix into raw CSVs <em>and</em> a self-contained HTML report. It covers the timing pass; the four quality axes run as a separate pass on the same seeds. Three honest limits. The upscaler in its upscale arm is an ESRGAN-type stand-in, present for timing only (Chapter 2 rules generic SR out of the shipped pipeline). Until our own VAE rungs and pixel-SR load as ComfyUI nodes, the harness maps cost scaling with stand-in checkpoints rather than testing anything we ship. And ComfyUI skips any step whose inputs have not changed, so repeated runs must change the seed each time; that setting exists in the script and is off by default. The cold/warm discipline, the sweep, and the CSV format carry over unchanged when the real components arrive.</p>
 
       <!-- MECHANICS -->
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px;margin-bottom:16px">
@@ -1575,7 +1852,7 @@
     <div style="max-width:1200px;margin:0 auto">
       <div style="font-family:'Space Mono',monospace;font-size:12px;color:#9093aa;letter-spacing:0.16em;text-transform:uppercase;margin-bottom:8px">The scoreboard · estimates die here</div>
       <h2 style="font-family:'VT323',monospace;font-size:48px;color:#d0d2e0;margin:0 0 8px">RESULTS LAND HERE</h2>
-      <p style="color:#9093aa;margin:0 0 24px;font-size:14px;max-width:840px;line-height:1.8">Every number in this chapter starts life as an estimate. As real runs finish, the measured value replaces the estimate on this board and the stamp flips from <span style="font-family:'Space Mono',monospace;font-size:9px;background:#fbbf2420;color:#fbbf24;border:1px solid #fbbf2440;padding:2px 7px;letter-spacing:0.1em">PENDING</span> to <span style="font-family:'Space Mono',monospace;font-size:9px;background:#34d39920;color:#34d399;border:1px solid #34d39940;padding:2px 7px;letter-spacing:0.1em">MEASURED</span>. If a measurement reverses a lean, the text it came from gets corrected in the same session.</p>
+      <p style="color:#9093aa;margin:0 0 24px;font-size:14px;line-height:1.8">Every number in this chapter starts life as an estimate. As real runs finish, the measured value replaces the estimate on this board and the stamp flips from <span style="font-family:'Space Mono',monospace;font-size:9px;background:#fbbf2420;color:#fbbf24;border:1px solid #fbbf2440;padding:2px 7px;letter-spacing:0.1em">PENDING</span> to <span style="font-family:'Space Mono',monospace;font-size:9px;background:#34d39920;color:#34d399;border:1px solid #34d39940;padding:2px 7px;letter-spacing:0.1em">MEASURED</span>. If a measurement reverses a lean, the text it came from gets corrected in the same session.</p>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px;margin-bottom:14px">
         <div style="background:#12131e;border:1px solid #252840;padding:18px 20px">
           <div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline;margin-bottom:8px"><div style="font-family:'Space Mono',monospace;font-size:12px;color:#a78bfa">COMPRESSION CEILING · H2</div><span style="font-family:'Space Mono',monospace;font-size:9px;background:#fbbf2420;color:#fbbf24;border:1px solid #fbbf2440;padding:2px 7px;letter-spacing:0.1em;flex-shrink:0">PENDING</span></div>
@@ -1613,8 +1890,8 @@
     <div style="position:relative;max-width:1200px;margin:0 auto">
       <div style="display:inline-block;font-family:'Space Mono',monospace;font-size:11px;color:#0b0c14;background:#a78bfa;padding:5px 12px;letter-spacing:0.14em;text-transform:uppercase;margin-bottom:24px">Chapter 04 · Committed · the build</div>
       <h2 style="font-family:'VT323',monospace;font-size:clamp(56px,8vw,96px);line-height:0.92;margin:0 0 24px;color:#d0d2e0">BUILD THE<br>WHOLE THING</h2>
-      <p style="max-width:700px;font-size:16px;color:#9093aa;margin:0 0 20px;line-height:1.8">We design and train every component, so we actually understand model design end to end, and find out <strong style="color:#d0d2e0">how small a genuinely useful image model can get.</strong> Pixel art is the perfect testbed: it stays immersive even when tiny.</p>
-      <div style="background:#12131e;border:1px solid #a78bfa;border-left:3px solid #a78bfa;padding:16px 20px;max-width:700px">
+      <p style="font-size:16px;color:#9093aa;margin:0 0 20px;line-height:1.8">We design and train every component, so we actually understand model design end to end, and find out <strong style="color:#d0d2e0">how small a genuinely useful image model can get.</strong> Pixel art is the perfect testbed: it stays immersive even when tiny.</p>
+      <div style="background:#12131e;border:1px solid #a78bfa;border-left:3px solid #a78bfa;padding:16px 20px">
         <div style="font-family:'Space Mono',monospace;font-size:10px;color:#a78bfa;text-transform:uppercase;letter-spacing:0.12em;margin-bottom:6px">The bet, in one line</div>
         <div style="font-size:14px;color:#d0d2e0;line-height:1.7">The generative core of a pixel model can plausibly be <strong style="color:#fff">~100M params / sub-100MB</strong> once quantised: small enough to feel impossible, useful enough to feel like magic.</div>
       </div>
@@ -1655,7 +1932,7 @@
       <div data-demo="gen" style="background:#12131e;border:1px solid #fbbf2440;border-left:3px solid #fbbf24;padding:24px;margin-bottom:20px">
         <div style="font-family:'Space Mono',monospace;font-size:10px;color:#fbbf24;text-transform:uppercase;letter-spacing:0.14em;margin-bottom:4px">Try it · press generate</div>
         <div style="font-family:'VT323',monospace;font-size:26px;color:#d0d2e0;margin-bottom:14px">ONE GENERATION, START TO FINISH</div>
-        <div style="font-size:12px;color:#9093aa;line-height:1.7;max-width:820px;margin-bottom:16px">One generation runs the parts above in a fixed order: the text encoder once, the backbone eight times, the VAE's decoder once, and the snap at the end, which costs next to nothing. The loop in the middle is almost the entire runtime cost, which is why step count and latent size dominate every speed number in Chapter 3.</div>
+        <div style="font-size:12px;color:#9093aa;line-height:1.7;margin-bottom:16px">One generation runs the parts above in a fixed order: the text encoder once, the backbone eight times, the VAE's decoder once, and the snap at the end, which costs next to nothing. The loop in the middle is almost the entire runtime cost, which is why step count and latent size dominate every speed number in Chapter 3.</div>
         <div style="display:flex;gap:12px;align-items:center;margin-bottom:16px;flex-wrap:wrap">
           <button data-gen-play style="font-family:'Space Mono',monospace;font-size:11px;color:#0b0c14;background:#fbbf24;border:none;padding:9px 16px;cursor:pointer;letter-spacing:0.08em">GENERATE</button>
           <div data-gen-status style="font-family:'Space Mono',monospace;font-size:11px;color:#9093aa"></div>
@@ -1967,7 +2244,7 @@
     <div style="max-width:1200px;margin:0 auto">
       <div style="font-family:'Space Mono',monospace;font-size:12px;color:#9093aa;letter-spacing:0.16em;text-transform:uppercase;margin-bottom:8px">Step 4 · from data to weights</div>
       <h2 style="font-family:'VT323',monospace;font-size:48px;color:#d0d2e0;margin:0 0 12px">THE TRAINING CURRICULUM</h2>
-      <p style="color:#9093aa;margin:0 0 28px;font-size:14px;max-width:820px;line-height:1.8">With every component chosen, this is the order they are actually trained in. Each stage feeds the next; get the sequence wrong and the later stages inherit the earlier ones' mistakes.</p>
+      <p style="color:#9093aa;margin:0 0 28px;font-size:14px;line-height:1.8">With every component chosen, this is the order they are actually trained in. Each stage feeds the next; get the sequence wrong and the later stages inherit the earlier ones' mistakes.</p>
 
       <div style="display:flex;flex-direction:column;gap:0">
         <div class="px-step" style="display:grid;grid-template-columns:60px 1fr 160px;gap:0">
@@ -2018,7 +2295,7 @@
     <div style="max-width:1200px;margin:0 auto">
       <div style="font-family:'Space Mono',monospace;font-size:12px;color:#9093aa;letter-spacing:0.16em;text-transform:uppercase;margin-bottom:8px">Step 5 · the first end-to-end run</div>
       <h2 style="font-family:'VT323',monospace;font-size:48px;color:#d0d2e0;margin:0 0 8px">THE FIRST MODEL, A PROOF OF CONCEPT</h2>
-      <p style="color:#9093aa;margin:0 0 24px;font-size:14px;max-width:840px;line-height:1.8">Before the curriculum runs on a six-figure image count, one deliberately tiny end-to-end pass proves the machinery. Everything is scoped to a <strong style="color:#d0d2e0">single scenario</strong> so that when something breaks, the failure is legible.</p>
+      <p style="color:#9093aa;margin:0 0 24px;font-size:14px;line-height:1.8">Before the curriculum runs on a six-figure image count, one deliberately tiny end-to-end pass proves the machinery. Everything is scoped to a <strong style="color:#d0d2e0">single scenario</strong> so that when something breaks, the failure is legible.</p>
 
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;margin-bottom:16px">
         <div style="background:#12131e;border:1px solid #252840;border-top:3px solid #34d399;padding:24px">
@@ -2046,8 +2323,8 @@
     <div style="position:relative;max-width:1200px;margin:0 auto">
       <div style="display:inline-block;font-family:'Space Mono',monospace;font-size:11px;color:#0b0c14;background:#f472b6;padding:5px 12px;letter-spacing:0.14em;text-transform:uppercase;margin-bottom:24px">Chapter 05 · The other half of the bet</div>
       <h2 style="font-family:'VT323',monospace;font-size:clamp(56px,8vw,96px);line-height:0.92;margin:0 0 24px;color:#d0d2e0">MAXIMISE<br>QUALITY</h2>
-      <p style="max-width:720px;font-size:16px;color:#9093aa;margin:0 0 20px;line-height:1.8">Small is only half the goal. The output has to be <strong style="color:#d0d2e0">genuinely beautiful</strong>: matching Pixel Perfect and the reference images. This chapter is about squeezing the absolute most quality out of a deliberately tiny model.</p>
-      <div style="background:#12131e;border:1px solid #f472b6;border-left:3px solid #f472b6;padding:16px 20px;max-width:720px">
+      <p style="font-size:16px;color:#9093aa;margin:0 0 20px;line-height:1.8">Small is only half the goal. The output has to be <strong style="color:#d0d2e0">genuinely beautiful</strong>: matching Pixel Perfect and the reference images. This chapter is about squeezing the absolute most quality out of a deliberately tiny model.</p>
+      <div style="background:#12131e;border:1px solid #f472b6;border-left:3px solid #f472b6;padding:16px 20px">
         <div style="font-family:'Space Mono',monospace;font-size:10px;color:#f472b6;text-transform:uppercase;letter-spacing:0.12em;margin-bottom:6px">The central tension</div>
         <div style="font-size:14px;color:#d0d2e0;line-height:1.7">Smaller models usually mean lower quality. The whole thesis is that <strong style="color:#fff">pixel art breaks that rule</strong>: because the domain is simple enough that a tiny model spends its capacity on what matters: composition, colour, and crisp edges. Quality here comes from <em style="color:#f472b6">data and process</em>, not raw parameter count.</div>
       </div>
@@ -2101,7 +2378,7 @@
     <div style="max-width:1200px;margin:0 auto">
       <div style="font-family:'Space Mono',monospace;font-size:12px;color:#9093aa;letter-spacing:0.16em;text-transform:uppercase;margin-bottom:8px">Concrete techniques</div>
       <h2 style="font-family:'VT323',monospace;font-size:48px;color:#d0d2e0;margin:0 0 12px">THE QUALITY PLAYBOOK</h2>
-      <p style="color:#9093aa;margin:0 0 28px;font-size:14px;max-width:820px;line-height:1.8">These are the concrete, stackable techniques that push quality up without handing the size back.</p>
+      <p style="color:#9093aa;margin:0 0 28px;font-size:14px;line-height:1.8">These are the concrete, stackable techniques that push quality up without handing the size back.</p>
 
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px">
         <div style="background:#12131e;border:1px solid #252840;padding:24px">
@@ -2262,7 +2539,7 @@
     <div style="max-width:1200px;margin:0 auto">
       <div style="font-family:'Space Mono',monospace;font-size:12px;color:#9093aa;letter-spacing:0.16em;text-transform:uppercase;margin-bottom:8px">What's left to decide</div>
       <h2 style="font-family:'VT323',monospace;font-size:48px;color:#d0d2e0;margin:0 0 12px">THE BUILD · OPEN DECISIONS</h2>
-      <p style="color:#9093aa;margin:0 0 28px;font-size:14px;max-width:820px;line-height:1.8">Four decisions belong to the build itself. Each must be resolved before its stage of training begins, and where a lean is given, it is the current starting point. The status board at the top holds the rest of what is open: which route gives the picture its size, which Chapter 3 measures, and what the model is compared with, the references as they are or copies snapped to a true grid (Chapter 2).</p>
+      <p style="color:#9093aa;margin:0 0 28px;font-size:14px;line-height:1.8">Four decisions belong to the build itself. Each must be resolved before its stage of training begins, and where a lean is given, it is the current starting point. The status board at the top holds the rest of what is open: which route gives the picture its size, which Chapter 3 measures, and what the model is compared with, the references as they are or copies snapped to a true grid (Chapter 2).</p>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:12px">
         <div style="background:#12131e;border:1px solid #252840;padding:18px 22px;display:grid;grid-template-columns:30px 1fr;gap:12px"><div style="font-family:'VT323',monospace;font-size:28px;color:#34d399;line-height:1">A</div><div><div style="font-size:13px;color:#d0d2e0;margin-bottom:3px">Pixel-space or pixel-VAE for v1?</div><div style="font-size:11px;color:#8286a3">Lean: pixel-space to dodge VAE blur, 128px for the smoke test and 256 to 384px after it. Decide before any training starts.</div></div></div>
         <div style="background:#12131e;border:1px solid #252840;padding:18px 22px;display:grid;grid-template-columns:30px 1fr;gap:12px"><div style="font-family:'VT323',monospace;font-size:28px;color:#a78bfa;line-height:1">B</div><div><div style="font-size:13px;color:#d0d2e0;margin-bottom:3px">Backbone size, 33M, 80M, or 130M?</div><div style="font-size:11px;color:#8286a3">Lean: start ~80M custom. Big enough to be general, small enough to iterate fast.</div></div></div>
@@ -2277,8 +2554,8 @@
     <div style="max-width:1200px;margin:0 auto">
       <div style="font-family:'Space Mono',monospace;font-size:12px;color:#9093aa;letter-spacing:0.16em;text-transform:uppercase;margin-bottom:8px">Chapter 06 · Has anyone done this?</div>
       <h2 style="font-family:'VT323',monospace;font-size:clamp(56px,8vw,96px);line-height:0.92;margin:0 0 20px;color:#d0d2e0">PRIOR ART</h2>
-      <p style="max-width:740px;font-size:14px;color:#9093aa;margin:0 0 12px;line-height:1.8">Small pixel-art models trained from scratch now exist, at sprite size: two of them, below, draw up to 64×64. We have not found one that does what this project aims for, large painterly scenes from natural prose in a tiny model, but every piece of it has been demonstrated separately. The plan is an integration bet, not a moonshot. Here's who's proven what, and where they stopped.</p>
-      <p style="max-width:740px;font-size:12px;color:#8286a3;margin:0 0 36px;line-height:1.7;font-style:italic">Findings labelled <span style="color:#34d399">✓ PROVEN</span> are demonstrated in published work; <span style="color:#fb7185">✕ LIMIT</span> marks a documented failure or boundary worth respecting.</p>
+      <p style="font-size:14px;color:#9093aa;margin:0 0 12px;line-height:1.8">Small pixel-art models trained from scratch now exist, at sprite size: two of them, below, draw up to 64×64. We have not found one that does what this project aims for, large painterly scenes from natural prose in a tiny model, but every piece of it has been demonstrated separately. The plan is an integration bet, not a moonshot. Here's who's proven what, and where they stopped.</p>
+      <p style="font-size:12px;color:#8286a3;margin:0 0 36px;line-height:1.7;font-style:italic">Findings labelled <span style="color:#34d399">✓ PROVEN</span> are demonstrated in published work; <span style="color:#fb7185">✕ LIMIT</span> marks a documented failure or boundary worth respecting.</p>
 
       <!-- TIER 1: closest analogues -->
       <div style="font-family:'Space Mono',monospace;font-size:11px;color:#a78bfa;text-transform:uppercase;letter-spacing:0.12em;margin-bottom:14px">◆ Small / efficient general T2I, the smallness precedent</div>
@@ -2357,8 +2634,8 @@
     <div style="max-width:1200px;margin:0 auto">
       <div style="font-family:'Space Mono',monospace;font-size:12px;color:#9093aa;letter-spacing:0.16em;text-transform:uppercase;margin-bottom:8px">Chapter 07 · Sources · the literature behind every claim</div>
       <h2 style="font-family:'VT323',monospace;font-size:clamp(56px,8vw,96px);line-height:0.92;margin:0 0 20px;color:#d0d2e0">REFERENCES</h2>
-      <p style="max-width:720px;font-size:14px;color:#9093aa;margin:0 0 8px;line-height:1.8">The concepts, architectures and size/quality claims in this document trace back to published research. This is a reading list to verify and go deeper, grouped by the chapter where each idea appears. Citations marked <span style="color:#a78bfa">●</span> in the text link here.</p>
-      <p style="max-width:720px;font-size:11px;color:#8286a3;margin:0 0 36px;line-height:1.7;font-style:italic">Verified against primary sources where checked: Ho et al. 2020 (DDPM) and Rombach et al. 2022 (Latent Diffusion / Stable Diffusion, confirmed 860M UNet + 123M CLIP ViT-L/14, the figures used in the budget tables). Cards marked <span style="color:#34d399">◆ freshly checked</span> were pulled from a live literature search for this project (pixel-space diffusion, super-resolution, multi-subject binding). Remaining entries are standard primary papers in the field. Every arXiv link was checked against its paper on 2026-12-26.</p>
+      <p style="font-size:14px;color:#9093aa;margin:0 0 8px;line-height:1.8">The concepts, architectures and size/quality claims in this document trace back to published research. This is a reading list to verify and go deeper, grouped by the chapter where each idea appears. Citations marked <span style="color:#a78bfa">●</span> in the text link here.</p>
+      <p style="font-size:11px;color:#8286a3;margin:0 0 36px;line-height:1.7;font-style:italic">Verified against primary sources where checked: Ho et al. 2020 (DDPM) and Rombach et al. 2022 (Latent Diffusion / Stable Diffusion, confirmed 860M UNet + 123M CLIP ViT-L/14, the figures used in the budget tables). Cards marked <span style="color:#34d399">◆ freshly checked</span> were pulled from a live literature search for this project (pixel-space diffusion, super-resolution, multi-subject binding). Remaining entries are standard primary papers in the field. Every arXiv link was checked against its paper on 2026-12-26.</p>
 
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:28px">
 
@@ -2367,6 +2644,10 @@
           <div style="font-family:'Space Mono',monospace;font-size:11px;color:#34d399;text-transform:uppercase;letter-spacing:0.12em;margin-bottom:14px;padding-bottom:8px;border-bottom:1px solid #1f4d3c">Foundations · diffusion</div>
           <div style="display:flex;flex-direction:column;gap:14px">
             <div id="ref-ddpm" style="font-size:12px;line-height:1.6"><div style="color:#d0d2e0">Ho, Jain, Abbeel (2020). <em>Denoising Diffusion Probabilistic Models.</em></div><div style="color:#8286a3">NeurIPS · <a href="https://arxiv.org/abs/2006.11239" target="_blank" style="color:#60a5fa;text-decoration:none">arXiv:2006.11239</a></div></div>
+            <div id="ref-illustrated" style="font-size:12px;line-height:1.6"><div style="color:#d0d2e0">Alammar (2022). <em>The Illustrated Stable Diffusion.</em> How a picture is made from noise step by step, explained in drawings.</div><div style="color:#8286a3"><a href="https://jalammar.github.io/illustrated-stable-diffusion/" target="_blank" style="color:#60a5fa;text-decoration:none">jalammar.github.io ↗</a></div></div>
+            <div id="ref-spectral" style="font-size:12px;line-height:1.6"><div style="color:#d0d2e0">Dieleman (2024). <em>Diffusion is spectral autoregression.</em> Why denoising settles the large shapes first and the fine detail last.</div><div style="color:#8286a3"><a href="https://sander.ai/2024/09/02/spectral-autoregression.html" target="_blank" style="color:#60a5fa;text-decoration:none">sander.ai ↗</a></div></div>
+            <div id="ref-steps" style="font-size:12px;line-height:1.6"><div style="color:#d0d2e0">asap (2024). <em>Visualizing the AI Image Generation Process with Diffusers.</em> The steps of an SDXL model saved one by one, shown in four ways.</div><div style="color:#8286a3"><a href="https://zenn.dev/asap/articles/7940b17be86da7?locale=en" target="_blank" style="color:#60a5fa;text-decoration:none">zenn.dev ↗</a></div></div>
+            <div id="ref-sdblog" style="font-size:12px;line-height:1.6"><div style="color:#d0d2e0">Patil, Cuenca, Lambert, von Platen (2022). <em>Stable Diffusion with Diffusers.</em> How the model is run in code, and what the starting noise does.</div><div style="color:#8286a3"><a href="https://huggingface.co/blog/stable_diffusion" target="_blank" style="color:#60a5fa;text-decoration:none">huggingface ↗</a></div></div>
             <div id="ref-ldm" style="font-size:12px;line-height:1.6"><div style="color:#d0d2e0">Rombach et al. (2022). <em>High-Resolution Image Synthesis with Latent Diffusion Models.</em></div><div style="color:#8286a3">CVPR · <a href="https://arxiv.org/abs/2112.10752" target="_blank" style="color:#60a5fa;text-decoration:none">arXiv:2112.10752</a></div></div>
             <div style="font-size:12px;line-height:1.6"><div style="color:#d0d2e0">Karras et al. (2022). <em>Elucidating the Design Space of Diffusion-Based Generative Models (EDM).</em></div><div style="color:#8286a3">NeurIPS · <a href="https://arxiv.org/abs/2206.00364" target="_blank" style="color:#60a5fa;text-decoration:none">arXiv:2206.00364</a></div></div>
             <div id="ref-cfg" style="font-size:12px;line-height:1.6"><div style="color:#d0d2e0">Ho &amp; Salimans (2022). <em>Classifier-Free Diffusion Guidance.</em></div><div style="color:#8286a3"><a href="https://arxiv.org/abs/2207.12598" target="_blank" style="color:#60a5fa;text-decoration:none">arXiv:2207.12598</a></div></div>
@@ -3419,7 +3700,7 @@ class PxEditor {
     const note = (bg, line, c, text) => `<div style="background:${bg};border:1px solid ${line};border-left:3px solid ${c};padding:14px 18px;margin-bottom:16px">\n  ${label('Note', c)}\n  <div style="font-size:13px;color:${text};line-height:1.7">Note text.</div>\n</div>`;
     const cell = (t, head) => `<t${head ? 'h' : 'd'} style="border:1px solid #252840;padding:8px 12px;text-align:left;${head ? 'color:#9093aa;font-weight:400;background:#0e0f18' : 'color:#d0d2e0'}">${t}</t${head ? 'h' : 'd'}>`;
     const row = (ts, head) => `<tr>${ts.map(t => cell(t, head)).join('')}</tr>`;
-    const list = (t) => `<${t} style="color:#9093aa;margin:0 0 24px;padding-left:24px;font-size:14px;max-width:840px;line-height:1.8">\n  <li>First point</li>\n  <li>Second point</li>\n</${t}>`;
+    const list = (t) => `<${t} style="color:#9093aa;margin:0 0 24px;padding-left:24px;font-size:14px;line-height:1.8">\n  <li>First point</li>\n  <li>Second point</li>\n</${t}>`;
     const s = (n, text) => `<${PxEditor.STYLES[n][1]} style="${PxEditor.STYLES[n][2]}">${text}</${PxEditor.STYLES[n][1]}>`;
     return {
       'Paragraph': s(0, 'New paragraph.'),
@@ -3985,6 +4266,7 @@ class Component extends DCLogic {
     this._setupDemos();
     this._setupEditor();
     this._setupSwipe();
+    if (window.pxVersion && window.pxVersion !== 'dark') window.pxShow(window.pxVersion);
     addEventListener('popstate', this._onBack = (e) => this._back(e));
     this._findPlace();
   }
@@ -4118,7 +4400,7 @@ class Component extends DCLogic {
     });
 
     const ACCENT = '#a78bfa';
-    const PANEL_W = 256;
+    let PANEL_W = 256;
 
     // ── panel shell ──
     const panel = document.createElement('nav');
@@ -4127,7 +4409,7 @@ class Component extends DCLogic {
       zIndex: '9001', background: 'rgba(9,10,16,0.94)', borderRight: '1px solid #23263a',
       backdropFilter: 'blur(14px)', display: 'flex', flexDirection: 'column',
       transform: 'translateX(0)', transition: 'transform 0.32s cubic-bezier(.4,0,.2,1)',
-      fontFamily: "'Space Mono', monospace", boxShadow: '0 0 40px rgba(0,0,0,0.4)',
+      fontFamily: "'Space Mono', monospace",
     });
 
     // header
@@ -4142,6 +4424,10 @@ class Component extends DCLogic {
     header.appendChild(title);
     header.appendChild(collapse);
     panel.appendChild(header);
+    const choice = this._versions();
+    choice.style.margin = '12px 18px';
+    panel.appendChild(choice);
+    document.querySelector('#page-wrap > div').appendChild(this._versions());
 
     // thin scroll-progress bar under the header
     const progTrack = document.createElement('div');
@@ -4219,6 +4505,7 @@ class Component extends DCLogic {
     const setOpen = (v) => {
       open = v;
       panel.style.transform = v ? 'translateX(0)' : 'translateX(-' + (PANEL_W + 4) + 'px)';
+      panel.style.boxShadow = v ? '0 0 40px rgba(0,0,0,0.4)' : 'none';
       tab.style.opacity = v ? '0' : '1';
       tab.style.pointerEvents = v ? 'none' : 'auto';
       // push content aside on wide screens; overlay on narrow
@@ -4231,6 +4518,11 @@ class Component extends DCLogic {
     linkEls.forEach(l => l.el.addEventListener('click', () => { if (over()) setOpen(false); }));
     document.addEventListener('pointerdown', (e) => { if (over() && !panel.contains(e.target) && !tab.contains(e.target)) setOpen(false); });
     window.addEventListener('resize', () => setOpen(open));
+    addEventListener('px-version', () => {
+      PANEL_W = window.pxVersion === 'reading' ? 300 : 256;
+      panel.style.width = PANEL_W + 'px';
+      setOpen(open);
+    });
 
     // ── scroll-spy ──
     const setActive = (head) => {
@@ -4431,7 +4723,7 @@ class Component extends DCLogic {
     Object.assign(drawer.style, {
       position: 'fixed', top: '0', right: '0', height: '100dvh', width: W + 'px', maxWidth: '92vw',
       zIndex: '9101', background: 'rgba(9,10,16,0.97)', borderLeft: '1px solid #23263a',
-      backdropFilter: 'blur(14px)', boxShadow: '-12px 0 48px rgba(0,0,0,0.5)',
+      backdropFilter: 'blur(14px)',
       transform: 'translateX(100%)', transition: 'transform 0.32s cubic-bezier(.4,0,.2,1)',
       display: 'flex', flexDirection: 'column', fontFamily: "'IBM Plex Mono', monospace",
     });
@@ -4554,6 +4846,7 @@ class Component extends DCLogic {
     const setG = (v) => {
       gopen = v;
       drawer.style.transform = v ? 'translateX(0)' : 'translateX(100%)';
+      drawer.style.boxShadow = v ? '-12px 0 48px rgba(0,0,0,0.5)' : 'none';
       overlay.style.opacity = v ? '1' : '0';
       overlay.style.pointerEvents = v ? 'auto' : 'none';
       btn.style.opacity = v ? '0' : '1';
@@ -4745,53 +5038,74 @@ class Component extends DCLogic {
     this._demoGen(loadGrid, timer);
   }
 
+  // a picture that comes out of the noise: at every step the noise is weaker and partly new, and finer detail of the picture has settled
   async _demoDenoise(loadGrid, timer) {
     const cv = document.querySelector('[data-dn-canvas]'); if (!cv) return;
-    const art = await loadGrid('assets/ref-boy.jpeg', 104, 152); if (!art) return;
-    const ctx = cv.getContext('2d');
-    const out = ctx.createImageData(104, 152);
-    const N = 104 * 152;
-    const noise = new Uint8ClampedArray(N * 3);
-    let h = 2463534242;
-    for (let i = 0; i < N * 3; i++) { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; h >>>= 0; noise[i] = h & 255; }
-    const render = (t) => {
-      const a = Math.pow(Math.max(0, Math.min(1, t)), 1.15);
-      const d = art.data, o = out.data;
-      for (let i = 0; i < N; i++) {
-        o[i*4]   = d[i*4]   * (1 - a) + noise[i*3]   * a;
-        o[i*4+1] = d[i*4+1] * (1 - a) + noise[i*3+1] * a;
-        o[i*4+2] = d[i*4+2] * (1 - a) + noise[i*3+2] * a;
-        o[i*4+3] = 255;
+    const W = 104, H = 152, N = W * H, STEPS = 30, BW = cv.width, BH = cv.height, B = BW * BH;
+    const art = await loadGrid('assets/ref-boy.jpeg', W, H); if (!art) return;
+    // how strong the noise is before each step, from 14.6 times the picture down to 0.03 (the Karras schedule), and none after the last
+    const root = (v) => Math.pow(v, 1 / 7);
+    const left = Array.from({ length: STEPS }, (_, i) => Math.pow(root(14.6) + i / (STEPS - 1) * (root(0.03) - root(14.6)), 7)).concat(0);
+    // brightness and two differences of colour, each a plane of its own
+    const MIX = [[1, 1, 1], [1, 0, -1], [1, -2, 1]].map(m => m.map(v => v / Math.hypot(...m)));
+    const clean = MIX.map(m => Float32Array.from({ length: N }, (_, p) => m.reduce((sum, v, k) => sum + v * (art.data[p * 4 + k] / 127.5 - 1), 0)));
+    // a plane as a sum of waves (the cosine transform), from the widest wave to the finest, and back
+    const waves = (n) => Float32Array.from({ length: n * n }, (_, i) => { const k = Math.floor(i / n); return Math.sqrt((k ? 2 : 1) / n) * Math.cos(Math.PI * (i % n + 0.5) * k / n); });
+    const across = waves(W), down = waves(H);
+    const turn = (src, back) => {
+      const half = new Float32Array(N), out = new Float32Array(N);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        if (back) { const v = src[y * W + x]; for (let k = 0; k < W; k++) half[y * W + k] += v * across[x * W + k]; }
+        else { let sum = 0; for (let k = 0; k < W; k++) sum += src[y * W + k] * across[x * W + k]; half[y * W + x] = sum; }
       }
-      ctx.putImageData(out, 0, 0);
+      for (let k = 0; k < H; k++) for (let y = 0; y < H; y++) { const v = down[back ? y * H + k : k * H + y]; for (let x = 0; x < W; x++) out[k * W + x] += v * half[y * W + x]; }
+      return out;
+    };
+    // in pictures the strength of a wave falls with the square of its fineness, so the noise hides the fine ones longest
+    const parts = clean.map(c => turn(c));
+    const fine = Float32Array.from({ length: N }, (_, i) => Math.max(1, Math.hypot(Math.floor(i / W), i % W * H / W)) ** 2);
+    const power = parts.map(c => c.reduce((sum, v, i) => sum + (i ? v * v * fine[i] : 0), 0) / N);
+    const settled = (now) => now ? parts.map((c, m) => turn(c.map((v, i) => i ? v * power[m] / (power[m] + 0.2 * now * now * fine[i]) : v), true)) : clean;
+    // two sheets of soft blotches; turning from one to the other renews part of the noise at every step
+    let h = 2463534242;
+    const chance = () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; h >>>= 0; return (h + 1) / 4294967297; };
+    const KERNEL = [0.25, 0.5, 0.25];
+    const blotches = (strength) => {
+      let v = Float32Array.from({ length: B }, () => Math.sqrt(-2 * Math.log(chance())) * Math.cos(2 * Math.PI * chance()));
+      for (const step of [1, BW]) { const o = new Float32Array(B); for (let i = 0; i < B; i++) { let sum = 0; for (let k = -1; k <= 1; k++) sum += KERNEL[k + 1] * v[(i + k * step + B) % B]; o[i] = sum; } v = o; }
+      const size = Math.sqrt(v.reduce((sum, a) => sum + a * a, 0) / B);
+      return v.map(a => a / size * strength);
+    };
+    const sheets = [0, 1].map(() => [1.5, 0.6, 0.6].map(blotches));
+    const angle = left.reduce((list, now, i) => { list.push(i ? list[i - 1] + (now ? Math.acos(now / left[i - 1]) : 0) : 0); return list; }, []);
+    const ctx = cv.getContext('2d'), frames = []; // every frame is worked out once
+    const frame = (step) => {
+      const now = left[step], base = settled(now), img = ctx.createImageData(BW, BH), d = img.data, zoom = BW / W;
+      const c = Math.cos(angle[step]), s = Math.sin(angle[step]), low = 1 / Math.hypot(1, 0.35 * now), high = 0.8 * now / Math.hypot(1, 0.64 * now);
+      for (let y = 0, i = 0; y < BH; y++) for (let x = 0; x < BW; x++, i++) {
+        const p = Math.floor(y / zoom) * W + Math.floor(x / zoom), v = [0, 0, 0];
+        for (let m = 0; m < 3; m++) { const a = base[m][p] * low + (sheets[0][m][i] * c + sheets[1][m][i] * s) * high; for (let k = 0; k < 3; k++) v[k] += a * MIX[m][k]; }
+        for (let k = 0; k < 3; k++) d[i * 4 + k] = (v[k] + 1) * 127.5;
+        d[i * 4 + 3] = 255;
+      }
+      return img;
     };
     const slider = document.querySelector('[data-dn-slider]');
     const label = document.querySelector('[data-dn-label]');
     const play = document.querySelector('[data-dn-play]');
-    if (slider) {
-      slider.value = '0';
-      slider.addEventListener('input', () => {
-        if (this._dnTimer) { clearInterval(this._dnTimer); this._dnTimer = null; }
-        render(1 - slider.value / 100);
-        if (label) label.textContent = Math.round(100 - slider.value) + '% noise';
-      });
-    }
+    const go = (step) => {
+      ctx.putImageData(frames[step] ||= frame(step), 0, 0);
+      if (slider) slider.value = String(step);
+      if (label) label.textContent = step === 0 ? 'start · pure noise' : 'step ' + step + ' / ' + STEPS + (step === STEPS ? ' · done' : '');
+    };
+    const stop = () => { if (this._dnTimer) { clearInterval(this._dnTimer); this._dnTimer = null; } };
+    if (slider) slider.addEventListener('input', () => { stop(); go(Number(slider.value)); });
     if (play) play.addEventListener('click', () => {
-      if (this._dnTimer) clearInterval(this._dnTimer);
-      let step = 0; const total = 8;
-      const tick = () => {
-        const clean = step / total;
-        if (slider) slider.value = String(Math.round(clean * 100));
-        render(1 - clean);
-        if (label) label.textContent = step === 0 ? 'start · pure noise' : 'step ' + step + ' / ' + total + (step === total ? ' · done' : '');
-        step++;
-        if (step > total) { clearInterval(this._dnTimer); this._dnTimer = null; }
-      };
-      tick();
-      this._dnTimer = timer(setInterval(tick, 460));
+      stop();
+      let step = 0; go(0);
+      this._dnTimer = timer(setInterval(() => { go(++step); if (step >= STEPS) stop(); }, 220));
     });
-    render(1);
-    if (label) label.textContent = 'drag the slider, or run the steps';
+    go(0);
   }
 
   async _demoAR(loadGrid, timer) {
@@ -5022,24 +5336,24 @@ class Component extends DCLogic {
     const px = (v) => (Math.max(-1.02, Math.min(1.02, v)) + 1) / 2 * M;
     const drawSheet = () => { const c = sheet.getContext('2d'); for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) put(c, paint([(i + 0.5) / G * 2 - 1, (j + 0.5) / G * 2 - 1]), i * M / G, j * M / G, M / G); };
     const drawMap = () => {
-      mctx.drawImage(sheet, 0, 0); mctx.fillStyle = 'rgba(11,12,20,0.58)'; mctx.fillRect(0, 0, M, M);
+      mctx.drawImage(sheet, 0, 0); mctx.fillStyle = '#0B0C1494'; mctx.fillRect(0, 0, M, M);
       mctx.lineCap = 'round';
       if (round) for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { // which way the first step goes from here
         const z = [(i + 0.5) / G * 2 - 1, (j + 0.5) / G * 2 - 1], d = way(z, 0, word), size = Math.hypot(...d), len = Math.min(1, size) * M / G * 0.42, x = px(z[0]), y = px(z[1]);
         if (len < 2) continue;
         const ux = d[0] / size, uy = d[1] / size, tx = x + ux * len, ty = y + uy * len;
-        mctx.strokeStyle = '#a78bfacc'; mctx.lineWidth = 2; mctx.beginPath(); mctx.moveTo(x - ux * len, y - uy * len); mctx.lineTo(tx, ty);
+        mctx.strokeStyle = '#A78BFACC'; mctx.lineWidth = 2; mctx.beginPath(); mctx.moveTo(x - ux * len, y - uy * len); mctx.lineTo(tx, ty);
         mctx.moveTo(tx - 6 * ux - 5 * uy, ty - 6 * uy + 5 * ux); mctx.lineTo(tx, ty); mctx.lineTo(tx - 6 * ux + 5 * uy, ty - 6 * uy - 5 * ux); mctx.stroke();
       }
       const path = travel(start, word).slice(0, shown + 1), dot = (z, r, fill, line) => { mctx.beginPath(); mctx.arc(px(z[0]), px(z[1]), r, 0, 7); mctx.fillStyle = fill; mctx.fill(); mctx.strokeStyle = line; mctx.lineWidth = 2; mctx.stroke(); };
-      const tag = (t, z, dy, fill) => { const x = Math.max(24, Math.min(M - 24, px(z[0]))), y = px(z[1]) + dy; mctx.font = '700 13px ' + mono; mctx.textAlign = 'center'; mctx.textBaseline = 'middle'; const w = mctx.measureText(t).width + 8; mctx.fillStyle = '#0b0c14e6'; mctx.fillRect(x - w / 2, y - 9, w, 18); mctx.fillStyle = fill; mctx.fillText(t, x, y + 0.5); };
-      if (round) others.forEach((o, i) => { const z = travel(o, word)[shown].map(v => Math.max(-0.92, Math.min(0.92, v))); dot(z, 11, '#fff', '#0b0c14'); mctx.font = '700 15px ' + mono; mctx.textAlign = 'center'; mctx.textBaseline = 'middle'; mctx.fillStyle = '#0b0c14'; mctx.fillText(i + 1, px(z[0]), px(z[1]) + 0.5); });
-      mctx.strokeStyle = '#fff'; mctx.lineWidth = 2.5; mctx.beginPath(); path.forEach((z, i) => i ? mctx.lineTo(px(z[0]), px(z[1])) : mctx.moveTo(px(z[0]), px(z[1]))); mctx.stroke();
-      path.forEach((z, i) => i && i < path.length - 1 && dot(z, 2.5, '#fff', '#fff')); dot(path[0], 6, '#0b0c14', '#fff'); dot(path[path.length - 1], 9, '#fbbf24', '#fff');
+      const tag = (t, z, dy, fill) => { const x = Math.max(24, Math.min(M - 24, px(z[0]))), y = px(z[1]) + dy; mctx.font = '700 13px ' + mono; mctx.textAlign = 'center'; mctx.textBaseline = 'middle'; const w = mctx.measureText(t).width + 8; mctx.fillStyle = '#0B0C14E6'; mctx.fillRect(x - w / 2, y - 9, w, 18); mctx.fillStyle = fill; mctx.fillText(t, x, y + 0.5); };
+      if (round) others.forEach((o, i) => { const z = travel(o, word)[shown].map(v => Math.max(-0.92, Math.min(0.92, v))); dot(z, 11, '#FFFFFF', '#0B0C14'); mctx.font = '700 15px ' + mono; mctx.textAlign = 'center'; mctx.textBaseline = 'middle'; mctx.fillStyle = '#0B0C14'; mctx.fillText(i + 1, px(z[0]), px(z[1]) + 0.5); });
+      mctx.strokeStyle = '#FFFFFF'; mctx.lineWidth = 2.5; mctx.beginPath(); path.forEach((z, i) => i ? mctx.lineTo(px(z[0]), px(z[1])) : mctx.moveTo(px(z[0]), px(z[1]))); mctx.stroke();
+      path.forEach((z, i) => i && i < path.length - 1 && dot(z, 2.5, '#FFFFFF', '#FFFFFF')); dot(path[0], 6, '#0B0C14', '#FFFFFF'); dot(path[path.length - 1], 9, '#FBBF24', '#FFFFFF');
       if (!round) return;
       const up = path[path.length - 1][1] < path[0][1] ? 1 : -1; // the labels stay clear of the route
-      tag('START', path[0], px(path[0][1]) + up * 18 < 10 || px(path[0][1]) + up * 18 > M - 10 ? -up * 18 : up * 18, '#fff');
-      if (shown === GO) { const e = path[GO]; tag('END', e, px(e[1]) - up * 21 < 10 || px(e[1]) - up * 21 > M - 10 ? up * 21 : -up * 21, '#fbbf24'); }
+      tag('START', path[0], px(path[0][1]) + up * 18 < 10 || px(path[0][1]) + up * 18 > M - 10 ? -up * 18 : up * 18, '#FFFFFF');
+      if (shown === GO) { const e = path[GO]; tag('END', e, px(e[1]) - up * 21 < 10 || px(e[1]) - up * 21 > M - 10 ? up * 21 : -up * 21, '#FBBF24'); }
     };
     const drawFaces = () => {
       const path = travel(start, word), z = path[shown], row = $('steps').getContext('2d'), more = $('more').getContext('2d');
@@ -5047,9 +5361,9 @@ class Component extends DCLogic {
       $('lab').innerHTML = (!done() ? 'before the practice is done' : shown ? 'step ' + shown + ' of ' + GO : 'the random start') + '<br>the note: <span style="color:#a78bfa">' + z[0].toFixed(2) + ' , ' + z[1].toFixed(2) + '</span>';
       row.clearRect(0, 0, 432, 48); path.slice(0, shown + 1).forEach((p, i) => put(row, paint(p), i * 48, 0, 48));
       more.clearRect(0, 0, 360, 152); more.font = '700 17px ' + mono; more.textAlign = 'center'; more.textBaseline = 'middle';
-      others.forEach((o, i) => { put(more, paint(o), i * 72, 0, 72); put(more, paint(travel(o, word)[shown]), i * 72, 80, 72); more.beginPath(); more.arc(i * 72 + 13, 13, 12, 0, 7); more.fillStyle = '#fff'; more.fill(); more.strokeStyle = '#0b0c14'; more.lineWidth = 2; more.stroke(); more.fillStyle = '#0b0c14'; more.fillText(i + 1, i * 72 + 13, 14); });
+      others.forEach((o, i) => { put(more, paint(o), i * 72, 0, 72); put(more, paint(travel(o, word)[shown]), i * 72, 80, 72); more.beginPath(); more.arc(i * 72 + 13, 13, 12, 0, 7); more.fillStyle = '#FFFFFF'; more.fill(); more.strokeStyle = '#0B0C14'; more.lineWidth = 2; more.stroke(); more.fillStyle = '#0B0C14'; more.fillText(i + 1, i * 72 + 13, 14); });
     };
-    const draw = () => { drawMap(); drawFaces(); };
+    const draw = () => { drawMap(); drawFaces(); $('now').getContext('2d').drawImage($('face'), 0, 0, 96, 96); };
     const done = () => step >= STEPS && round >= ROUNDS;
     const play = () => {
       if (moving) clearInterval(moving); moving = null;
@@ -5057,7 +5371,7 @@ class Component extends DCLogic {
       shown = 0; draw();
       moving = timer(setInterval(() => { shown++; draw(); if (shown >= GO) { clearInterval(moving); moving = null; } }, 170));
     };
-    const btn = (n) => document.querySelector('[data-ws-btns] [data-ws="' + n + '"]'), say = (s) => { $('state').textContent = s; };
+    const btn = (n) => document.querySelector('[data-demo="words"] [data-ws="' + n + '"]'), say = (s) => { $('state').textContent = s; };
     const ready = (on) => ['again', 'mix'].forEach(n => { btn(n).disabled = !on; btn(n).style.opacity = on ? '1' : '0.35'; btn(n).style.cursor = on ? 'pointer' : 'default'; });
     const practise = () => {
       if (moving) clearInterval(moving); moving = null; shown = GO; ready(false); btn('train').disabled = true;
@@ -5072,12 +5386,13 @@ class Component extends DCLogic {
         if (step < STEPS) { drawSheet(); say('Part 1 of 2: the note-taker and the painter practise on 400 faces, ' + Math.round(100 * step / STEPS) + '%.'); }
         else say('Part 2 of 2: the denoiser learns which notes go with the four taught words, ' + Math.round(100 * round / ROUNDS) + '%.');
         if (!done()) return draw();
-        clearInterval(going); going = null; ready(true); btn('train').disabled = false; btn('train').textContent = 'PRACTISE AGAIN FROM ZERO';
+        clearInterval(going); going = null; ready(true); btn('train').disabled = false; btn('train').textContent = 'PRACTISE AGAIN';
         const s = score(); $(mixed ? 'mixed' : 'own').textContent = s + '%';
         say('Practice finished. ' + (mixed ? 'The words now carry each other’s numbers.' : 'Clicking another word gives another prompt.'));
         play();
       }, 0));
     };
+    addEventListener('px-version', () => { settle(); drawPrompt(); });
     btn('train').addEventListener('click', () => { if (going) return; newFaces(); newGuide(); practise(); });
     btn('again').addEventListener('click', () => { const at = () => [Math.random() * 1.9 - 0.95, Math.random() * 1.9 - 0.95]; start = at(); others = others.map(at); play(); });
     btn('mix').addEventListener('click', () => {
@@ -5094,6 +5409,20 @@ class Component extends DCLogic {
     say('No practice yet: every note paints the same average face, and the prompt changes nothing.');
     let wide = wmap.clientWidth; new ResizeObserver(() => { if (wmap.clientWidth !== wide) { wide = wmap.clientWidth; settle(); } }).observe(wmap);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(settle);
+  }
+
+  // a spot on a picture follows the pointer; a click keeps it there and another click lets it go. A finger has nothing to follow, so every tap moves the spot
+  _followPointer(cv, name, aim) {
+    let kept = false, finger = false;
+    const said = (state) => document.querySelector('[data-' + name + '-' + state + ']');
+    cv.addEventListener('pointerdown', (e) => { finger = e.pointerType === 'touch'; });
+    cv.addEventListener('pointermove', (e) => { if (!kept && e.pointerType !== 'touch') aim(e, false); });
+    cv.addEventListener('click', (e) => {
+      if (!finger) kept = !kept;
+      aim(e, kept);
+      if (said('free')) said('free').style.display = kept ? 'none' : '';
+      if (said('kept')) said('kept').style.display = kept ? '' : 'none';
+    });
   }
 
   // One of our references as notes: 8 by 8 cells, described by the directions in which they differ most (PCA)
@@ -5143,10 +5472,10 @@ class Component extends DCLogic {
         for (let i = 0; i < 5; i++) put(does, paint([0, 1, 2, 3].map(q => q === k ? lo + (hi - lo) * i / 4 : 0)), i * T, 0);
         return { ctx: el.getContext('2d'), g };
       });
-      let len = 2, cell = 15 * CW + 18;
+      let len = 2, cell = 15 * CW + 18, kept = false;
       const copy = (c) => LEN[len] === D ? cells.subarray(c * D, c * D + D) : paint(noteOf(c, LEN[len])); // with all 192 numbers nothing is left out
       const show = () => {
-        pctx.putImageData(art, 0, 0); pctx.lineWidth = 2; pctx.strokeStyle = '#a78bfa'; pctx.strokeRect(cell % CW * T - 1, Math.floor(cell / CW) * T - 1, T + 2, T + 2);
+        pctx.putImageData(art, 0, 0); pctx.lineWidth = kept ? 4 : 2; pctx.strokeStyle = '#a78bfa'; pctx.strokeRect(cell % CW * T - 1, Math.floor(cell / CW) * T - 1, T + 2, T + 2);
         page.forEach(({ ctx, g }, k) => { ctx.globalAlpha = 1; ctx.putImageData(g, 0, 0); if (k < LEN[len]) { ctx.fillStyle = '#a78bfa'; ctx.fillRect(cell % CW, Math.floor(cell / CW), 1, 1); } $('box' + k).style.opacity = k < LEN[len] ? '1' : '0.25'; });
         put($('cell').getContext('2d'), cells.subarray(cell * D, cell * D + D), 0, 0);
         put($('paint').getContext('2d'), copy(cell), 0, 0);
@@ -5160,8 +5489,8 @@ class Component extends DCLogic {
         show();
       };
       const at = (e, el) => { const r = el.getBoundingClientRect(); return [Math.max(0, Math.min(0.9999, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(0.9999, (e.clientY - r.top) / r.height))]; };
-      const onPic = (e) => { const [x, y] = at(e, pic); cell = Math.floor(y * CH) * CW + Math.floor(x * CW); show(); };
-      pic.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch') onPic(e); }); pic.addEventListener('click', onPic);
+      const onPic = (e, on) => { const [x, y] = at(e, pic); cell = Math.floor(y * CH) * CW + Math.floor(x * CW); kept = on; show(); };
+      this._followPointer(pic, 'nt', onPic);
       const slider = $('len'); slider.value = String(len);
       slider.addEventListener('input', () => { len = Number(slider.value); rebuild(); });
       rebuild();
@@ -5230,12 +5559,12 @@ class Component extends DCLogic {
       ctx.clearRect(0, 0, 104, 152);
       ctx.drawImage(base, 0, 0);
       if (!key || !regions[key]) return;
-      ctx.fillStyle = 'rgba(6,7,13,0.82)';
+      ctx.fillStyle = '#06070DD1';
       ctx.fillRect(0, 0, 104, 152);
       regions[key].forEach(rg => {
         const px = Math.round(rg[0] * 104), py = Math.round(rg[1] * 152), pw = Math.round(rg[2] * 104), ph = Math.round(rg[3] * 152);
         ctx.drawImage(base, px, py, pw, ph, px, py, pw, ph);
-        ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1;
+        ctx.strokeStyle = '#FBBF24'; ctx.lineWidth = 1;
         ctx.strokeRect(px + 0.5, py + 0.5, pw - 1, ph - 1);
       });
     };
@@ -5261,6 +5590,7 @@ class Component extends DCLogic {
     };
     go();
     new ResizeObserver(() => { if (cv.clientWidth !== wide) go(); }).observe(cv);
+    addEventListener('px-version', go);
     return go;
   }
 
@@ -5415,26 +5745,26 @@ class Component extends DCLogic {
     let stage = 1, palIdx = PAL.length - 1, shown = null;
     // close-up: a square of 20 by 20 cells, starting on the eye
     const zoom = document.querySelector('[data-cl-zoom]'), SPAN = 20;
-    let look = { x: 81, y: 134 };
+    let look = { x: 81, y: 134 }, kept = false;
     const paint = () => {
       if (!shown) return;
       const v = shown, k = v.img.width / W, side = SPAN * k;
       ctx.imageSmoothingEnabled = v.img === raw;
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(v.pic, 0, 0, cv.width, cv.height);
-      ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2;
+      ctx.strokeStyle = '#FBBF24'; ctx.lineWidth = kept ? 4 : 2;
       ctx.strokeRect(look.x * cv.width / W, look.y * cv.height / H, SPAN * cv.width / W, SPAN * cv.height / H);
       if (!zoom) return;
       const z = zoom.getContext('2d'); z.imageSmoothingEnabled = false;
       z.drawImage(v.pic, look.x * k, look.y * v.img.height / H, side, side, 0, 0, zoom.width, zoom.height);
     };
-    const aim = (e) => {
+    const aim = (e, on) => {
+      kept = on;
       const b = cv.getBoundingClientRect(), within = (v, max) => Math.max(0, Math.min(max, Math.round(v - SPAN / 2)));
       look = { x: within((e.clientX - b.left) / b.width * W, W - SPAN), y: within((e.clientY - b.top) / b.height * H, H - SPAN) };
       paint();
     };
-    cv.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch') aim(e); });
-    cv.addEventListener('click', aim);
+    this._followPointer(cv, 'cl', aim);
     const buttons = () => document.querySelectorAll('[data-cl-stages] button').forEach(b => {
       const on = Number(b.getAttribute('data-stage')) === stage;
       b.style.background = on ? '#fbbf24' : 'transparent';
@@ -5732,8 +6062,23 @@ class Component extends DCLogic {
     // on a narrow screen the row is wider than the page: bring the part that is working into view
     const row = document.querySelector('[data-gen-row]');
     const bring = (s) => { if (row && row.scrollWidth > row.clientWidth) row.scrollTo({ left: s.offsetLeft - Math.max(0, (row.clientWidth - s.offsetWidth) / 2), behavior: 'smooth' }); };
+    let read = false; // has the encoder read the prompt
+    const drawVectors = () => {
+      if (!vCv) return;
+      const c = vCv.getContext('2d');
+      c.clearRect(0, 0, vCv.width, vCv.height);
+      let hh = 123456789;
+      for (let i = 0; i < 24; i++) {
+        hh ^= hh << 13; hh ^= hh >>> 17; hh ^= hh << 5; hh >>>= 0;
+        const bh2 = 6 + (hh % 44);
+        c.fillStyle = i % 3 ? '#22d3ee' : '#60a5fa';
+        c.fillRect(4 + i * 5, vCv.height - 4 - bh2, 3, bh2);
+      }
+    };
+    addEventListener('px-version', () => { if (read) drawVectors(); });
     const clearAll = () => {
-      [nCv, oCv, vCv].forEach(c => { if (c) { const x = c.getContext('2d'); x.fillStyle = '#06070d'; x.fillRect(0, 0, c.width, c.height); } });
+      [nCv, oCv, vCv].forEach(c => { if (c) { c.getContext('2d').clearRect(0, 0, c.width, c.height); } });
+      read = false;
       if (stepLab) stepLab.textContent = 'runs every step';
       stages.forEach(s => { s.style.opacity = '0.45'; s.style.borderColor = '#303353'; });
     };
@@ -5747,17 +6092,8 @@ class Component extends DCLogic {
       setStage(0); if (status) status.textContent = 'the prompt arrives';
       later(700, () => {
         setStage(1); if (status) status.textContent = 'encoder runs once · words become vectors';
-        if (vCv) {
-          const c = vCv.getContext('2d');
-          c.fillStyle = '#06070d'; c.fillRect(0, 0, vCv.width, vCv.height);
-          let hh = 123456789;
-          for (let i = 0; i < 24; i++) {
-            hh ^= hh << 13; hh ^= hh >>> 17; hh ^= hh << 5; hh >>>= 0;
-            const bh2 = 6 + (hh % 44);
-            c.fillStyle = i % 3 ? '#22d3ee' : '#60a5fa';
-            c.fillRect(4 + i * 5, vCv.height - 4 - bh2, 3, bh2);
-          }
-        }
+        read = true;
+        drawVectors();
       });
       later(1700, () => {
         setStage(2);
@@ -5789,9 +6125,14 @@ class Component extends DCLogic {
     const btn = document.querySelector('[data-edit-toggle]'), page = document.getElementById('page-wrap');
     if (!window.pxLocal || !btn || !page || btn.__wired) return;
     btn.__wired = true;
-    btn.addEventListener('click', async () => {
+    const start = async () => {
       btn.disabled = true;
       try { await new PxEditor(this).open(); } finally { btn.disabled = false; }
+    };
+    // the file holds the dark version, so EDIT goes there first; after DONE the page opens in the chosen one again
+    btn.addEventListener('click', () => {
+      if (window.pxVersion !== 'dark') this._keepPlace(() => window.pxShow('dark', false));
+      start();
     });
     // after DONE the page reloads: go back to the place that was being edited
     let spot = null;
@@ -5824,6 +6165,58 @@ class Component extends DCLogic {
     const look = () => { if (!moved) go(); };
     document.fonts.ready.then(() => [0, 400, 1500].forEach(ms => setTimeout(look, ms)));
     addEventListener('load', () => setTimeout(look, 100), { once: true });
+  }
+
+  // DARK, LIGHT and READING: the same page in other colours, and for reading also in other letters
+  _versions() {
+    const box = document.createElement('div'), all = {};
+    box.className = 'px-versions';
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', 'Version of the page');
+    ['dark', 'light', 'reading'].forEach(name => {
+      const b = all[name] = document.createElement('button');
+      b.textContent = name.toUpperCase();
+      b.title = { dark: 'Light text on a dark page', light: 'Dark text on a light page', reading: 'Larger, plainer text on a warm page' }[name];
+      b.addEventListener('click', () => { if (window.pxVersion !== name) this._toVersion(name); });
+      box.appendChild(b);
+    });
+    const mark = () => Object.keys(all).forEach(name => all[name].setAttribute('aria-pressed', String(window.pxVersion === name)));
+    mark();
+    addEventListener('px-version', mark);
+    return box;
+  }
+  async _toVersion(name) {
+    // the letters of the reading version are fetched the first time they are asked for
+    if (name === 'reading') await Promise.race([
+      Promise.all(['', '700 '].map(w => document.fonts.load(w + '16px "Atkinson Hyperlegible Next"'))).catch(() => {}),
+      new Promise(r => setTimeout(r, 1500)),
+    ]);
+    const turn = () => this._keepPlace(() => window.pxShow(name, true));
+    if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(turn);
+    else turn();
+  }
+  // the paragraph in the middle of the screen stays where it is, whatever happens to the length of the page
+  _keepPlace(change) {
+    const line = window.innerHeight * 0.4, top = (el) => el.getBoundingClientRect().top;
+    const kept = this._kept, same = kept && Math.abs(window.scrollY - kept.y) < 2 && kept.at.isConnected; // not scrolled since the last switch
+    let at = same ? kept.at : null, best = Infinity;
+    if (!at && window.scrollY > 10) document.querySelectorAll('#page-wrap :is(h1,h2,p,canvas,div[style*="line-height"])').forEach(el => {
+      const far = Math.abs(top(el) - line);
+      if (far < best && el.offsetHeight) { best = far; at = el; }
+    });
+    const was = same ? kept.was : at && top(at);
+    change();
+    if (!at) return;
+    const hold = () => {
+      window.scrollBy({ top: top(at) - was, behavior: 'instant' });
+      this._kept = { at, was, y: window.scrollY };
+    };
+    hold();
+    // the canvases take their new size a moment later
+    const size = new ResizeObserver(hold), stop = () => size.disconnect();
+    size.observe(document.getElementById('page-wrap'));
+    ['wheel', 'touchmove', 'keydown', 'pointerdown'].forEach(what => addEventListener(what, stop, { once: true, passive: true }));
+    setTimeout(stop, 800);
   }
 
   // where the reader is: the text or canvas closest to the middle of the screen, and its height there

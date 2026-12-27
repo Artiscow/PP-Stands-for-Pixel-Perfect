@@ -2,6 +2,22 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 2026-12-27 (light and reading versions, new noise demo)
+
+### Added
+
+- Three versions of the page: dark, light and reading. Reading has larger letters, shorter lines and a contrast of at least 7 to 1. The switch is in the contents menu, and changing version keeps the place on the page.
+- A click in demos 1.1 and 2.3 keeps the square where it is. A second click lets it go.
+- Four sources in Chapter 7 on how a picture appears out of noise.
+- `backlog.md`: things to test later, starting with PixMania compared with Pixel Perfect.
+
+### Changed
+
+- Demo 1.2 goes from pure noise to the finished picture in 30 steps, modelled on the steps of a real SDXL model. The text above it explains why large shapes settle before fine detail.
+- The controls of demos 1.1, 1.4, 2.1, 2.2 and 2.3 stay at the top of the screen while the demo is in view. Demo 1.4 shows a small copy of the face beside its buttons.
+- The prompt in demo 1.5 stands closer to its picture.
+- In dark and light, the text fills the width of the page.
+
 ## 2026-12-27 (readable labels, phones)
 
 ### Added

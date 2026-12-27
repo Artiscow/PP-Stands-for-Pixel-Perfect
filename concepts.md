@@ -19,7 +19,7 @@ How to read it: sections are given by number and title, with the numbering of th
 | Embedding space | 1.1 | 1.1 ("Technically" box: the prompt's space) | 1.8 (the map of words in demo 1.4); 1.9 ("Why the encoder locks at training time", as "vector language") | Vector | yes |
 | Diffusion | Status board in 1.0 | 1.2 Paradigm, Model, VAE (two sentences); 1.4 Decode paradigm (opening, and demo 1.2 "noise to picture") | 1.8 "From the prompt to the picture"; 2.0 (the reasons for the lean); 4.1 (inference flow, demo 4.1) | Noise, step | yes |
 | Noise | 1.2 | 1.4 (demo 1.2) | 1.8 ("random notes, which the decoder would paint as noise"); 4.1 | Nothing | yes |
-| Step | 1.2 ("step by step") | 1.4 (demo 1.2: "one slice per step") | 1.8 (demo 1.4: "From the start to the last step"); 1.10 (demo 1.6 "fewer steps"); 4.1 (demo 4.1: the backbone runs eight times) | Diffusion | step count: yes |
+| Step | 1.2 ("step by step") | 1.4 (above demo 1.2: "a slice of it is removed") | 1.8 (demo 1.4: "From the start to the last step"); 1.10 (demo 1.6 "fewer steps"); 4.1 (demo 4.1: the backbone runs eight times) | Diffusion | step count: yes |
 | Denoiser | 1.8 | 1.8 ("The part that decides the changes is the denoiser, which most of this document calls the backbone") | 4.1 (backbone card: "The denoiser") | Latent, step | yes |
 | Backbone | 1.0 | 4.1 Anatomy of the model ("The denoiser. Turns noise into an image, steered by the text vectors") | 1.8 (brief, as another name for the denoiser); 4.3 The backbone (sizing) | Diffusion | yes |
 | DiT, UNet | 1.2 ("efficient DiT"); 1.4 | 4.3 The backbone (sizes and the parameter rule; what a DiT is stays in the tooltip) | 2.6 (work row, in use); 4.2 (cost crossover) | Backbone, attention | yes |
