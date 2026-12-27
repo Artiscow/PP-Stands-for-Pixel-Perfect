@@ -2,6 +2,30 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 2026-12-27 (readable labels, phones)
+
+### Added
+
+- A credit line on the small picture in the grid demo (2.1).
+- `STYLE.md`: the lowest contrast for small text.
+- Rows and tables that are wider than the screen fade at the edge while there is more to see.
+
+### Changed
+
+- Labels above titles, captions and the contents menu are lighter, with a contrast of at least 4.5 to 1.
+- On a phone, small labels are larger, titles on two lines hold together, and narrow columns stand below each other.
+- On a phone, the results in demos 1.1 and 2.3 stand right below the picture that is tapped.
+- On a phone, the contents menu closes after a choice or a tap beside it.
+- The explanation of a term closes when the page scrolls, and a long one scrolls inside its own box.
+- A link to a section or a demo leaves room for the labels and the menu button.
+
+### Fixed
+
+- Three tables hid their last columns on a phone. They can be swiped now.
+- The page was wider than small phones and slid sideways.
+- Back returns to the same place in the text after following a source.
+- Terms inside a few short sentences split them into columns.
+
 ## 2026-12-27 (website address)
 
 ### Added

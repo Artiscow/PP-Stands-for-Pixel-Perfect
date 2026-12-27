@@ -48,6 +48,7 @@ The detailed, painterly reference style: rich palettes, fine features, selective
 - Never use the em dash "—". Use a colon, comma, parentheses, or a separate sentence instead.
 - En dashes in numeric ranges (4–8 steps, 832–2496) are acceptable.
 - Match the existing visual system: VT323 for headings, Space Mono for labels, the established dark card palette. Inline styles only.
+- Small text has a contrast of at least 4.5 to 1 against its background: `#9093aa` for labels above titles, `#8286a3` for captions and notes.
 
 ## Writing rules
 
